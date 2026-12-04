@@ -10,11 +10,73 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 from .config import Settings
+
+_SNAPSHOT_PROMPT = """You are a browser automation assistant.
+Given a compact list of interactive elements (ref, role, name) on the page, pick the single ref that best accomplishes the goal.
+Return ONLY compact JSON: {"found": true, "ref": "<ref>", "reason": "..."}.
+If none match, return {"found": false, "ref": "", "reason": "..."}."""
+
+
+def snapshot_llm_available(settings: Settings) -> bool:
+    return bool(settings.openai_api_key or settings.anthropic_api_key or os.getenv("OLLAMA_HOST"))
+
+
+def build_compact_snapshot(page, limit: int = 40) -> list[dict[str, str]]:
+    """Build a compact accessibility-style snapshot via the unified perception module."""
+    from .perception import get_accessibility_snapshot
+
+    return get_accessibility_snapshot(page, limit=limit)
+
+
+def snapshot_and_click(page, goal: str, settings: Settings) -> dict[str, Any] | None:
+    """Compact-snapshot LLM fallback (no full DOM, no screenshots by default)."""
+    if not snapshot_llm_available(settings):
+        return None
+    items = build_compact_snapshot(page)
+    if not items:
+        return None
+    prompt = f"{_SNAPSHOT_PROMPT}\n\nGoal: {goal}\nElements:\n" + "\n".join(
+        f"- [{item['ref']}] ({item['role']}) {item['name']}" for item in items
+    )
+    try:
+        from .providers import ProviderRouter
+
+        router = ProviderRouter(settings=settings)
+        schema = {
+            "type": "object",
+            "properties": {
+                "found": {"type": "boolean"},
+                "ref": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+            "required": ["found", "ref"],
+            "additionalProperties": False,
+        }
+        parsed = router.generate_structured(
+            [{"role": "user", "content": prompt}],
+            schema,
+            max_tokens=120,
+            timeout=15.0,
+        )
+        if not parsed:
+            return None
+        ref = str(parsed.get("ref") or "").strip()
+        if not parsed.get("found") or not ref:
+            return None
+        loc = page.locator(f"[data-webx-ref='{ref}']").first
+        if loc.count() and loc.is_visible(timeout=500):
+            loc.click(timeout=2000)
+            provider = router.receipts[-1]["provider"] if router.receipts else "router"
+            return {"provider": provider, "ref": ref, "reason": str(parsed.get("reason") or "")}
+    except Exception:
+        return None
+    return None
 
 _PROMPT = """You are a browser automation vision model.
 Find the UI control described below in this screenshot and return its click point.

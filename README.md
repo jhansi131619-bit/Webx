@@ -100,6 +100,15 @@ storefront and verifies the local receipt.
 See [`webx-extension/README.md`](webx-extension/README.md) for load steps,
 commands, settings, permissions, and troubleshooting.
 
+### Review and fill a general form
+
+Form Autopilot uses the profile you save once in the Webx side panel. Open a form
+in the active tab and choose **Find form on this page**. Review the suggested values,
+then choose **Fill reviewed fields**. Webx waits for a separate submit approval and
+records the site, fields, and result in **Forms filled** without saving entered
+values. For the local demo, start `./run_demo.sh` and open
+<http://127.0.0.1:4173/form/autopilot.html>.
+
 ## Demo flow
 
 1. Opens the local Nimbus Supply Co. storefront in tab 1.
@@ -238,9 +247,64 @@ The included flow is a guarded runbook tuned to the local storefront and form. I
 not attempt arbitrary purchases, authentication, or CAPTCHA solving. The optional
 vision model can click unfamiliar controls, but it is not part of the critical path.
 
+## Switch to ElevenLabs / AWS
+
+Webx is **local-only by default** (`providers.yaml` sets `policy.local_only: true`, `policy.allow_cloud: false`). No page content, audio, or run records leave your machine unless you opt in.
+
+### 1. Switch TTS to ElevenLabs
+- In `providers.yaml`:
+  - Set `policy.local_only: false` and `policy.allow_cloud: true` (or export `WEBX_ALLOW_CLOUD=true`).
+  - Under `tts.chain`, set `elevenlabs.enabled: true`.
+- Set `ELEVENLABS_API_KEY` in `.env` (or paste it in the extension's **Settings → Voice**).
+- **What leaves the machine:** Only the short spoken-receipt or summary text string sent to `https://api.elevenlabs.io/v1/text-to-speech/...`.
+
+### 2. Switch Store / LLM to AWS (SAM + Bedrock)
+- In `providers.yaml`:
+  - Set `policy.local_only: false` and `policy.allow_cloud: true`.
+  - Under `store.chain`, set `aws_sam.enabled: true` and set `WEBX_CLOUD_URL` in `.env` (or extension **Settings → Run memory**).
+  - Under `llm.chain` (optional), set `bedrock.enabled: true` and configure `AWS_PROFILE` / IAM credentials (no keys in the repo).
+- **What leaves the machine:**
+  - `aws_sam`: Compact run summary JSON (`runId`, `task`, `price`, `product`, `trackersBlocked`, `tabs`, `status`) via `POST /runs`.
+  - `bedrock`: Compact interactive element snapshots (`ref`, `role`, `name`) **only** when rule tiers fail, and **never** when `sensitive=True` unless `user_approved_cloud=True` for that run.
+
+## MCP server
+
+Webx exposes its privacy-first browser skills over stdio using the official Python MCP SDK (`webx/mcp_server.py`):
+
+- `reject_consent(url)`
+- `extract_price(url)`
+- `blocked_trackers(url)`
+- `handoff(key, value, source, target)`
+- `verify_receipt(run_id)`
+- `run_mission(mission)`
+
+Register in an MCP client (`claude_desktop_config.json` or Antigravity MCP config):
+
+```json
+{
+  "mcpServers": {
+    "webx": {
+      "command": "python3",
+      "args": ["-m", "webx.mcp_server"],
+      "cwd": "/home/abhi/Projects/webx"
+    }
+  }
+}
+```
+
+Example tool call: `extract_price(url="https://www.ikea.com/us/en/p/fado-table-lamp-white-70096377/")` returns structured JSON with product name, `$29.99`, `json-ld` method, consent outcome, blocked tracker owners, and screenshot path.
+
+### Extension permissions & overlay DOM footprint
+
+- **Permissions:** The Chrome extension adds `declarativeNetRequestFeedback` (alongside `declarativeNetRequest`, `sidePanel`, `storage`, `tabs`, `scripting`, `activeTab`, `<all_urls>`) solely to read per-tab matched DNR tracker rules and attribute them to owners in the side panel (fails soft outside unpacked/feedback mode).
+- **On-screen overlay DOM footprint:** `overlay.js` appends **one** closed Shadow DOM host element with a per-session random attribute (`data-wxh-<random>`) in the top layer (`popover="manual"` with fixed fallback) and modifies **zero** host page DOM nodes or attributes. Pressing `Esc` removes the host element completely; the `toggle-overlay` command (`Alt+Shift+W` default, user-rebindable at `chrome://extensions/shortcuts` or `brave://extensions/shortcuts`) hides/shows the overlay without conflicting with Chrome/Brave `Ctrl+W`/`Ctrl+Shift+W`/`Ctrl+Shift+Y`.
+
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Demo script](docs/DEMO_SCRIPT.md)
+- [Third-party licenses](THIRD_PARTY.md)
+- [Benchmark results](benchmarks/results.md)
 - [Hackathon runbook](docs/HACKATHON.md)
 - [AWS run memory](infra/README.md)
 

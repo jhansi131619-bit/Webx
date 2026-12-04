@@ -1,0 +1,738 @@
+"""Natural-Language Voice Action Router for Webx Jarvis Live Co-Pilot.
+
+Fast deterministic matcher (< 5 ms) for high-confidence browser intents,
+with warm local Ollama (gemma3:4b) JSON router (< 600 ms) fallback for
+freeform phrasing and conversational replies.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import os
+import re
+from typing import Any
+
+import httpx
+
+from webx.memory_store import LocalMemoryStore
+from webx.providers.tts_woof import strip_think_blocks
+
+OLLAMA_URL = os.getenv("WEBX_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+PREFERRED_OLLAMA_MODEL = "bonsai-2:4b"
+FALLBACK_OLLAMA_MODEL = "gemma3:4b"
+
+
+@functools.lru_cache(maxsize=4)
+def _detect_installed_ollama_model(base_url: str) -> str:
+    """Startup check (cached) against /api/tags: prefer bonsai-2:4b if installed, else gemma3:4b."""
+    try:
+        r = httpx.get(f"{base_url.rstrip('/')}/api/tags", timeout=1.5)
+        if r.status_code == 200:
+            models = r.json().get("models") or []
+            names = {
+                str(m.get("name") or m.get("model") or "").strip()
+                for m in models
+                if isinstance(m, dict)
+            }
+            if PREFERRED_OLLAMA_MODEL in names:
+                return PREFERRED_OLLAMA_MODEL
+    except Exception:
+        pass
+    return FALLBACK_OLLAMA_MODEL
+
+
+def resolve_default_ollama_model(ollama_url: str | None = None) -> str:
+    """Return WEBX_OLLAMA_MODEL override if set, else cached /api/tags check (bonsai-2:4b -> gemma3:4b)."""
+    override = (os.getenv("WEBX_OLLAMA_MODEL") or os.getenv("WEBX_EXPLAIN_MODEL") or "").strip()
+    if override:
+        return override
+    return _detect_installed_ollama_model((ollama_url or OLLAMA_URL).rstrip("/"))
+
+
+def unload_other_ollama_models(active_model: str, ollama_url: str | None = None) -> list[str]:
+    """Query GET /api/ps and unload any non-active Ollama model (keep_alive: 0) from VRAM."""
+    base = (ollama_url or OLLAMA_URL).rstrip("/")
+    unloaded: list[str] = []
+    try:
+        r = httpx.get(f"{base}/api/ps", timeout=3.0)
+        if r.status_code != 200:
+            return unloaded
+        for m in r.json().get("models") or []:
+            if not isinstance(m, dict):
+                continue
+            name = str(m.get("name") or m.get("model") or "").strip()
+            if name and name != active_model:
+                try:
+                    httpx.post(
+                        f"{base}/api/generate",
+                        json={"model": name, "keep_alive": 0},
+                        timeout=5.0,
+                    )
+                    unloaded.append(name)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return unloaded
+
+
+DEFAULT_MODEL = resolve_default_ollama_model(OLLAMA_URL)
+
+KNOWN_SITES = {
+    "youtube": "https://www.youtube.com",
+    "github": "https://github.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "reddit": "https://www.reddit.com",
+    "wikipedia": "https://en.wikipedia.org",
+    "twitter": "https://x.com",
+    "x": "https://x.com",
+    "amazon": "https://www.amazon.in",
+    "flipkart": "https://www.flipkart.com",
+    "linkedin": "https://www.linkedin.com",
+    "netflix": "https://www.netflix.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "stackoverflow": "https://stackoverflow.com",
+    "stack overflow": "https://stackoverflow.com",
+    "hacker news": "https://news.ycombinator.com",
+    "hn": "https://news.ycombinator.com",
+    "docs": "https://docs.google.com",
+    "drive": "https://drive.google.com",
+    "calendar": "https://calendar.google.com",
+    "maps": "https://maps.google.com",
+}
+
+ALLOWED_ACTIONS = {
+    "youtube_play",
+    "open_site",
+    "explain_page",
+    "video_control",
+    "organize_tabs",
+    "visual_explain",
+    "page_action",
+    "jarvis_briefing",
+    "chat_reply",
+}
+
+
+def _clean_yt_query(raw: str) -> tuple[str, bool]:
+    """Extract clean YouTube search query and whether 'latest' was requested."""
+    latest = bool(re.search(r"\b(latest|newest|recent|new)\b", raw, re.I))
+    q = raw.strip()
+    # Strip conversational filler
+    q = re.sub(
+        r"^(?:please\s+|can you\s+|hey webx\s+|webx\s+|jarvis\s+)*"
+        r"(?:open\s+youtube\s+(?:and\s+)?|on\s+youtube\s+|in\s+youtube\s+)?"
+        r"(?:search\s+(?:for\s+)?|play\s+|watch\s+|find\s+|put\s+on\s+)?",
+        "",
+        q,
+        flags=re.I,
+    )
+    q = re.sub(r"\b(?:on|in)\s+youtube\b", "", q, flags=re.I)
+    q = re.sub(r"\b(?:latest|newest|most recent|new)\s+(?:video|upload|episode|clip|stream)s?\b", "", q, flags=re.I)
+    q = re.sub(r"\b(?:video|videos)\b", "", q, flags=re.I)
+    q = re.sub(r"['’]s\s*$", "", q)
+    q = re.sub(r"\s+", " ", q).strip(" .?!,-'\"")
+    return (q or raw.strip()), latest
+
+
+def route_deterministic(
+    utterance: str,
+    active_url: str = "",
+    active_title: str = "",
+    open_tab_count: int = 1,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    """Fast (< 5 ms) deterministic intent matcher. Returns None if ambiguous."""
+    text = re.sub(r"\s+", " ", (utterance or "").strip())
+    if not text:
+        return {"ok": True, "action": "chat_reply", "params": {}, "spoken_reply": "I'm listening. What would you like to do?"}
+
+    low = text.lower().strip(" .?!,")
+
+    # 0a. Wake-up / catch-up briefing phrases
+    if low in {
+        "hey jarvis",
+        "hey webx",
+        "jarvis",
+        "i'm back",
+        "im back",
+        "give me an update",
+        "what did i miss",
+        "status report",
+        "briefing",
+    } or re.match(r"^(?:hey\s+(?:jarvis|webx)|what\s+did\s+i\s+miss|give\s+me\s+(?:an?\s+)?(?:update|status\s+report))$", low):
+        return {
+            "ok": True,
+            "action": "jarvis_briefing",
+            "params": {},
+            "spoken_reply": "Preparing your live briefing.",
+        }
+
+    # 0b. Multi-turn affirmative follow-ups ("yes do that", "sure", "go ahead")
+    if history and re.match(r"^(?:yes(?:\s+(?:do\s+that|please|go\s+ahead))?|sure|do\s+that|do\s+it|go\s+ahead|okay(?:\s+do\s+that)?|yep)$", low):
+        last_asst = next((t for t in reversed(history[-6:]) if isinstance(t, dict) and t.get("role") == "assistant"), None)
+        if last_asst:
+            asst_text = str(last_asst.get("text") or "").lower()
+            suggested = str(last_asst.get("suggested_action") or last_asst.get("action") or "").lower()
+            if suggested == "organize_tabs" or "organize" in asst_text or "tabs" in asst_text:
+                return {
+                    "ok": True,
+                    "action": "organize_tabs",
+                    "params": {"hibernate": False},
+                    "spoken_reply": f"Organizing your {open_tab_count} open tabs now.",
+                }
+            if suggested == "disarm_traps" or "trap" in asst_text:
+                return {
+                    "ok": True,
+                    "action": "page_action",
+                    "params": {"command": "disarm_traps"},
+                    "spoken_reply": "Scanning and disarming traps now.",
+                }
+            if suggested == "video_resume" or "pick up where you left off" in asst_text or "video" in asst_text:
+                return {
+                    "ok": True,
+                    "action": "video_control",
+                    "params": {"command": "play"},
+                    "spoken_reply": "Resuming your video.",
+                }
+            if suggested == "explain_page" or "brief you" in asst_text or "explain" in asst_text:
+                return {
+                    "ok": True,
+                    "action": "explain_page",
+                    "params": {"duration_mins": None, "focus": asst_text},
+                    "spoken_reply": "Explaining this page now.",
+                }
+
+    # 1. YouTube play: "open youtube and play pewdiepie's latest video", "play lofi beats on youtube"
+    if (
+        ("youtube" in low and re.search(r"\b(play|watch|search|find|latest|newest|video|put on)\b", low))
+        or re.match(r"^(?:play|watch)\s+.+\b(?:latest|video|on youtube|youtube)\b", low)
+        or re.match(r"^(?:open\s+youtube\s+(?:and\s+)?play)\b", low)
+    ):
+        query, latest = _clean_yt_query(text)
+        if query:
+            label = f"{query}'s latest video" if latest else query
+            return {
+                "ok": True,
+                "action": "youtube_play",
+                "params": {"query": query, "latest": latest},
+                "spoken_reply": f"Opening YouTube and playing {label}.",
+            }
+
+    # 2. Video controls (play / pause / jump / chapters)
+    if re.match(r"^(?:pause|stop)(?:\s+(?:the\s+)?video)?$", low):
+        return {
+            "ok": True,
+            "action": "video_control",
+            "params": {"command": "pause"},
+            "spoken_reply": "Pausing the video.",
+        }
+    if re.match(r"^(?:play|resume|unpause)(?:\s+(?:the\s+)?video)?$", low):
+        return {
+            "ok": True,
+            "action": "video_control",
+            "params": {"command": "play"},
+            "spoken_reply": "Resuming playback.",
+        }
+    if re.search(r"\b(?:show|extract|get|open)?\s*(?:video\s+)?chapters\b", low):
+        return {
+            "ok": True,
+            "action": "video_control",
+            "params": {"command": "chapters"},
+            "spoken_reply": "Extracting video chapters now.",
+        }
+    jump_m = re.search(
+        r"\b(?:jump|skip|seek|go)\s+(?:to\s+)?(?:where\s+(?:they|he|she|it)\s+(?:explain|talk about|discuss|mention|show|play)s?\s+)?(.+)$",
+        low,
+    )
+    if jump_m and re.search(r"\b(?:jump|skip|seek)\b", low):
+        q = jump_m.group(1).strip(" .?!\"'")
+        return {
+            "ok": True,
+            "action": "video_control",
+            "params": {"command": "jump", "query": q or "key concept"},
+            "spoken_reply": f"Jumping to {q or 'that moment'}.",
+        }
+
+    # 3. Organize / clean up tabs
+    if re.search(r"\b(?:organize|group|clean\s*up|sort|tidy|hibernate)\b.*\btabs?\b|\b(?:too many tabs)\b", low):
+        hibernate = "hibernate" in low or "sleep" in low
+        reply = (
+            f"Organizing and hibernating idle tabs across your {open_tab_count} open tabs."
+            if hibernate
+            else f"Organizing your {open_tab_count} open tabs into clean groups."
+        )
+        return {
+            "ok": True,
+            "action": "organize_tabs",
+            "params": {"hibernate": hibernate},
+            "spoken_reply": reply,
+        }
+
+    # 4. Page actions (disarm traps, fill form, comfort lens, unit price, circle search, scroll, back, numbers)
+    if re.search(r"\b(?:disarm|remove|block|clean|scan)\b.*\b(?:traps?|dark patterns?|scam|popups?)\b", low) or low in {"disarm", "disarm traps"}:
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "disarm_traps"},
+            "spoken_reply": "Scanning and disarming dark-pattern traps on this page.",
+        }
+    if re.search(r"\b(?:fill|autofill|auto-fill|complete)\b.*\b(?:form|fields?|application)\b", low):
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "fill_form"},
+            "spoken_reply": "Safely filling the form from your local vault.",
+        }
+    if re.search(r"\b(?:comfort\s*lens|clean\s*(?:the\s*)?page|reader\s*mode|focus\s*mode|declutter)\b", low):
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "comfort_lens"},
+            "spoken_reply": "Toggling Comfort Lens on this page.",
+        }
+    if re.search(r"\b(?:unit\s*price|true\s*cost|x-?ray|compare\s*prices?)\b", low):
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "unit_price"},
+            "spoken_reply": "Running True-Cost unit price X-Ray.",
+        }
+    if re.search(r"\b(?:circle\s*(?:to\s*)?search|circle\s*this|draw\s*a?\s*circle)\b", low):
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "circle_search"},
+            "spoken_reply": "Circle anything on screen to search or explain it.",
+        }
+    if re.match(r"^(?:scroll\s+down|page\s+down)$", low):
+        return {"ok": True, "action": "page_action", "params": {"command": "scroll_down"}, "spoken_reply": "Scrolling down."}
+    if re.match(r"^(?:scroll\s+up|page\s+up)$", low):
+        return {"ok": True, "action": "page_action", "params": {"command": "scroll_up"}, "spoken_reply": "Scrolling up."}
+    if re.match(r"^(?:go\s+back|back)$", low):
+        return {"ok": True, "action": "page_action", "params": {"command": "go_back"}, "spoken_reply": "Going back."}
+    if re.search(r"\b(?:show\s*numbers|click\s*numbers|number\s*labels?)\b", low):
+        return {"ok": True, "action": "page_action", "params": {"command": "show_numbers"}, "spoken_reply": "Showing clickable numbers."}
+    click_num_m = re.match(r"^(?:click|tap|press|select)\s+(?:number\s+)?(\d+)$", low)
+    if click_num_m:
+        num = int(click_num_m.group(1))
+        return {
+            "ok": True,
+            "action": "page_action",
+            "params": {"command": "click_number", "number": num},
+            "spoken_reply": f"Clicking number {num}.",
+        }
+
+    # 5. Explain current page / video (with optional duration_mins)
+    dur_m = re.search(r"\b(?:in|for)\s+(\d+)\s*(?:min|mins|minute|minutes)\b", low)
+    duration_mins = int(dur_m.group(1)) if dur_m else None
+    if re.search(r"\b(?:explain|summarize|summary|tldr|tl;dr|brief\s+me\s+on)\s+(?:this|the\s+)?(?:page|article|video|tab|site|screen)\b", low) or (
+        re.match(r"^(?:explain|summarize)\s+this\b", low)
+    ):
+        mins_note = f" in about {duration_mins} minutes" if duration_mins else ""
+        return {
+            "ok": True,
+            "action": "explain_page",
+            "params": {"duration_mins": duration_mins, "focus": text},
+            "spoken_reply": f"Got it — explaining this page{mins_note}.",
+        }
+
+    # 6. Visual explain of a topic: "explain black holes visually", "what is a black hole"
+    vis_m = re.match(r"^(?:explain|teach\s+me(?:\s+about)?|show\s+me)\s+(.+?)(?:\s+visually|\s+with\s+juno.*)?$", low)
+    if vis_m and "this" not in vis_m.group(1).split()[:2]:
+        topic = vis_m.group(1).strip(" .?!\"'")
+        if topic and len(topic) > 2:
+            return {
+                "ok": True,
+                "action": "visual_explain",
+                "params": {"topic": topic},
+                "spoken_reply": f"Opening a visual explanation of {topic}.",
+            }
+
+    # 7. Open site or Google search
+    google_m = re.match(r"^(?:google|search(?:\s+google)?(?:\s+for)?)\s+(.+)$", low)
+    if google_m:
+        q = google_m.group(1).strip(" .?!\"'")
+        return {
+            "ok": True,
+            "action": "open_site",
+            "params": {"url": f"https://www.google.com/search?q={q.replace(' ', '+')}", "search_query": q},
+            "spoken_reply": f"Searching Google for {q}.",
+        }
+
+    open_m = re.match(r"^(?:open|go\s+to|visit|navigate\s+to)\s+(.+)$", low)
+    if open_m:
+        target = open_m.group(1).strip(" .?!\"'")
+        if target in KNOWN_SITES:
+            return {
+                "ok": True,
+                "action": "open_site",
+                "params": {"url": KNOWN_SITES[target]},
+                "spoken_reply": f"Opening {target}.",
+            }
+        domain_m = re.match(r"^([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", target)
+        if domain_m:
+            url = f"https://{domain_m.group(1)}"
+            return {
+                "ok": True,
+                "action": "open_site",
+                "params": {"url": url},
+                "spoken_reply": f"Opening {domain_m.group(1)}.",
+            }
+        return {
+            "ok": True,
+            "action": "open_site",
+            "params": {"url": f"https://www.google.com/search?q={target.replace(' ', '+')}", "search_query": target},
+            "spoken_reply": f"Looking up {target}.",
+        }
+
+    return None
+
+
+def split_spoken_sentences(text: str) -> list[str]:
+    """Split a spoken reply cleanly on sentence boundaries for Sentence-1 streaming."""
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not clean:
+        return []
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", clean) if p.strip()]
+    return parts or [clean]
+
+
+def route_voice_utterance(
+    utterance: str,
+    active_url: str = "",
+    active_title: str = "",
+    open_tab_count: int = 1,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Route natural-language voice command via fast deterministic matcher + gemma3:4b fallback."""
+    recent_history = [h for h in (history or []) if isinstance(h, dict)][-6:]
+    fast = route_deterministic(utterance, active_url, active_title, open_tab_count, history=recent_history)
+    if fast is not None:
+        fast["route_source"] = "deterministic"
+        fast["spoken_sentences"] = split_spoken_sentences(fast.get("spoken_reply", ""))
+        return fast
+
+    history_block = ""
+    if recent_history:
+        lines = [f"{h.get('role', 'user')}: {str(h.get('text', ''))[:160]}" for h in recent_history]
+        history_block = "Recent conversation:\n" + "\n".join(lines) + "\n"
+
+    prompt = (
+        "You are Webx, a concise browser co-pilot voice router. "
+        "Return ONLY valid JSON with keys: action, params, spoken_reply.\n"
+        f"Context: url={active_url!r}, title={active_title!r}, open_tabs={open_tab_count}.\n"
+        f"{history_block}"
+        "Allowed actions:\n"
+        '- "youtube_play": {"query": str, "latest": bool}\n'
+        '- "open_site": {"url": str, "search_query": str}\n'
+        '- "explain_page": {"duration_mins": int|null, "focus": str}\n'
+        '- "video_control": {"command": "play"|"pause"|"jump"|"chapters", "query": str}\n'
+        '- "organize_tabs": {"hibernate": bool}\n'
+        '- "visual_explain": {"topic": str}\n'
+        '- "page_action": {"command": "disarm_traps"|"fill_form"|"comfort_lens"|"unit_price"|"circle_search"|"scroll_down"|"scroll_up"|"go_back"|"show_numbers"|"click_number", "number": int|null}\n'
+        '- "jarvis_briefing": {} (when user greets or asks for a status/catch-up briefing)\n'
+        '- "chat_reply": {} (answer user question concisely in spoken_reply, max 2 sentences)\n'
+        f"User said: {utterance!r}"
+    )
+
+    model_name = resolve_default_ollama_model(OLLAMA_URL)
+    try:
+        resp = httpx.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": model_name,
+                "prompt": prompt,
+                "format": "json",
+                "stream": False,
+                "think": False,
+                "keep_alive": "15m",
+                "options": {"num_ctx": 4096, "temperature": 0.3, "num_predict": 90},
+            },
+            timeout=5.0,
+        )
+        if resp.status_code == 200:
+            raw_txt = strip_think_blocks(resp.json().get("response") or "")
+            parsed = json.loads(raw_txt)
+            action = str(parsed.get("action") or "chat_reply")
+            if action not in ALLOWED_ACTIONS:
+                action = "chat_reply"
+            params = parsed.get("params") if isinstance(parsed.get("params"), dict) else {}
+            spoken = strip_think_blocks(str(parsed.get("spoken_reply") or "On it.")) or "On it."
+            return {
+                "ok": True,
+                "action": action,
+                "params": params,
+                "spoken_reply": spoken,
+                "spoken_sentences": split_spoken_sentences(spoken),
+                "route_source": model_name,
+            }
+    except Exception:
+        pass
+
+    # Offline / fallback: if question-like, use visual_explain or chat_reply
+    cleaned = utterance.strip()
+    if re.match(r"^(?:what|how|why|who|when|where)\b", cleaned, re.I):
+        spoken_q = f"Let me explain {cleaned}."
+        return {
+            "ok": True,
+            "action": "visual_explain",
+            "params": {"topic": cleaned},
+            "spoken_reply": spoken_q,
+            "spoken_sentences": split_spoken_sentences(spoken_q),
+            "route_source": "fallback",
+        }
+    fallback_msg = f"I heard: {cleaned}. Try saying 'explain this', 'organize my tabs', or 'open YouTube'."
+    return {
+        "ok": True,
+        "action": "chat_reply",
+        "params": {},
+        "spoken_reply": fallback_msg,
+        "spoken_sentences": split_spoken_sentences(fallback_msg),
+        "route_source": "fallback",
+    }
+
+
+def _clean_article_text(raw_text: str, max_chars: int = 4500) -> str:
+    """Strip common Wikipedia/web navigation chrome and keep readable prose."""
+    raw = str(raw_text or "")
+    # Remove bracketed citation markers like [1], [edit]
+    raw = re.sub(r"\[\d+\]|\[edit\]", "", raw)
+    chrome_phrases = (
+        "Jump to content",
+        "Main menu",
+        "move to sidebar",
+        "hide",
+        "Navigation",
+        "Search",
+        "Donate",
+        "Create account",
+        "Log in",
+        "Personal tools",
+        "Contents",
+        "Toggle the table of contents",
+        "From Wikipedia, the free encyclopedia",
+    )
+    cleaned_lines: list[str] = []
+    for line in re.split(r"[\r\n]+", raw):
+        s = re.sub(r"\s+", " ", line).strip()
+        if not s:
+            continue
+        # Strip leading nav chrome cluster if concatenated on one line
+        for phrase in chrome_phrases:
+            if s.lower().startswith(phrase.lower()):
+                s = re.sub(r"^(?:" + "|".join(re.escape(p) for p in chrome_phrases) + r"|[\s·|/•-])+", "", s, flags=re.I).strip()
+        if len(s) < 35 and not re.search(r"[.!?]$", s):
+            continue
+        if re.match(r"^(?:jump to|main menu|donate|create account|log in|contents|appearance|tools)\b", s, re.I) and "." not in s:
+            continue
+        cleaned_lines.append(s)
+    joined = re.sub(r"\s+", " ", " ".join(cleaned_lines)).strip()
+    return joined[:max_chars]
+
+
+def generate_spoken_page_brief(
+    page_text: str,
+    title: str = "",
+    url: str = "",
+    duration_mins: int | None = None,
+) -> dict[str, Any]:
+    """Generate a tailored spoken briefing for explain_page (30s default or multi-turn Juno & Mira)."""
+    snippet = _clean_article_text(page_text, max_chars=4500)
+    if not snippet:
+        return {
+            "ok": True,
+            "spoken_text": f"This page is {title or url or 'loaded'}, but I could not extract readable body text.",
+            "turns": [],
+            "local": True,
+        }
+
+    is_deep = bool(duration_mins and int(duration_mins) >= 2)
+    word_budget = min(450, max(180, int(duration_mins) * 130)) if is_deep else 75
+
+    if is_deep:
+        prompt = (
+            f"Create a clear, natural, conversational {duration_mins}-minute spoken briefing (around {word_budget} words, 4 to 6 structured Juno & Mira dialogue turns) "
+            "covering: (1) what it is, (2) how it works or forms, (3) key properties, and (4) why it matters.\n"
+            "Do NOT include navigation menus, citations, or raw page chrome.\n"
+            f"Title: {title}\nArticle:\n{snippet}\n"
+            'Return ONLY JSON: {"turns": [{"speaker": "Juno"|"Mira", "line": "..."}], "summary": "..."}'
+        )
+    else:
+        prompt = (
+            "Summarize this article in a crisp 20 to 30 second spoken briefing (2 to 3 complete sentences, natural voice, no markdown, no menu chrome).\n"
+            f"Title: {title}\nArticle:\n{snippet}\n"
+            'Return ONLY JSON: {"summary": "..."}'
+        )
+
+    model_name = resolve_default_ollama_model(OLLAMA_URL)
+    try:
+        resp = httpx.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": model_name,
+                "prompt": prompt,
+                "format": "json",
+                "stream": False,
+                "think": False,
+                "keep_alive": "15m",
+                "options": {"num_ctx": 4096, "temperature": 0.2, "num_predict": 520 if is_deep else 180},
+            },
+            timeout=25.0 if is_deep else 12.0,
+        )
+        if resp.status_code == 200:
+            raw_resp = strip_think_blocks(resp.json().get("response") or "")
+            parsed = json.loads(raw_resp)
+            raw_turns = parsed.get("turns") if isinstance(parsed.get("turns"), list) else []
+            turns = [
+                {**t, "line": strip_think_blocks(str(t.get("line") or ""))}
+                for t in raw_turns
+                if isinstance(t, dict)
+            ]
+            summary = strip_think_blocks(str(parsed.get("summary") or ""))
+            if turns and not summary:
+                summary = " ".join(str(t.get("line") or "") for t in turns).strip()
+            if summary:
+                return {
+                    "ok": True,
+                    "spoken_text": summary,
+                    "turns": turns,
+                    "model": model_name,
+                    "local": True,
+                }
+    except Exception:
+        pass
+
+    # Deterministic complete-sentence fallback (never truncates mid-word)
+    raw_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", snippet) if len(s.strip()) > 30]
+    complete_sents = [s for s in raw_sents if re.search(r"[.!?]$", s)]
+    picked = (complete_sents or raw_sents)[: (6 if is_deep else 3)]
+    if not picked:
+        # Cut cleanly at last word boundary and end with a period
+        trimmed = snippet[:240].rsplit(" ", 1)[0].rstrip(" ,;:-")
+        picked = [f"{trimmed}." if trimmed else "Summary unavailable."]
+    spoken = " ".join(picked)
+    turns = [{"speaker": "Juno" if i % 2 == 0 else "Mira", "line": s} for i, s in enumerate(picked)] if is_deep else []
+    return {
+        "ok": True,
+        "spoken_text": spoken,
+        "turns": turns,
+        "model": "extractive",
+        "local": True,
+    }
+
+
+def generate_jarvis_briefing(
+    payload: dict[str, Any] | None = None,
+    memory_store: LocalMemoryStore | None = None,
+) -> dict[str, Any]:
+    """Synthesize a crisp 2-3 sentence 'Welcome back, sir.' briefing from live stats + LocalMemoryStore."""
+    data = payload if isinstance(payload, dict) else {}
+    active_title = str(data.get("active_title") or "").strip()[:100]
+    active_url = str(data.get("active_url") or "").strip()[:200]
+    open_tabs = int(data.get("open_tab_count") or 1)
+    dup_tabs = int(data.get("duplicate_tab_count") or 0)
+    traps_blocked = int(data.get("recent_traps_blocked") or 0)
+    paused_video = data.get("paused_video") if isinstance(data.get("paused_video"), dict) else None
+
+    # Query SQLite FTS5 LocalMemoryStore for 3 most recent snapshots (zero passwords/PII)
+    highlights: list[dict[str, Any]] = []
+    try:
+        store = memory_store or LocalMemoryStore()
+        rows = store.search("", limit=3)
+        for row in rows[:3]:
+            highlights.append({
+                "title": str(row.get("title") or "")[:90],
+                "domain": str(row.get("domain") or "")[:60],
+                "kind": str(row.get("kind") or "page_brief")[:30],
+                "summary": str(row.get("summary") or "")[:140],
+            })
+    except Exception:
+        pass
+
+    # Choose proactive offer
+    if dup_tabs >= 2 or open_tabs >= 6:
+        suggested_action = "organize_tabs"
+        offer = "Want me to organize your tabs?"
+    elif paused_video and paused_video.get("title"):
+        suggested_action = "video_resume"
+        offer = f"Want me to pick up {str(paused_video.get('title'))[:40]} where you left off?"
+    elif traps_blocked > 0:
+        suggested_action = "disarm_traps"
+        offer = "Want me to scan this page for traps?"
+    else:
+        suggested_action = "explain_page"
+        offer = "Want me to organize your tabs or brief you on this page?"
+
+    # Fast deterministic briefing (< 5ms) + optional 1.2s gemma3:4b polish
+    parts = ["Welcome back, sir."]
+    stat_bits: list[str] = []
+    if open_tabs > 1:
+        tab_note = f"You have {open_tabs} tabs open"
+        if dup_tabs > 0:
+            tab_note += f" ({dup_tabs} duplicates)"
+        stat_bits.append(tab_note)
+    if traps_blocked > 0:
+        stat_bits.append(f"{traps_blocked} dark-pattern trap{'s' if traps_blocked != 1 else ''} blocked")
+    if paused_video and paused_video.get("title"):
+        v_time = str(paused_video.get("time") or "").strip()
+        v_str = f"paused video '{str(paused_video.get('title'))[:45]}'" + (f" at {v_time}" if v_time else "")
+        stat_bits.append(v_str)
+    elif active_title:
+        clean_title = active_title[:56].rsplit(" ", 1)[0].rstrip(" ,;:-") if len(active_title) > 56 else active_title
+        stat_bits.append(f"currently viewing {clean_title or active_title[:40]}")
+
+    if stat_bits:
+        parts.append(", ".join(stat_bits) + ".")
+    if highlights:
+        top = highlights[0]
+        parts.append(f"Your last saved memory was {top['title'] or top['domain']}.")
+    parts.append(offer)
+    fallback_reply = " ".join(parts)
+
+    # Try warm local Ollama polish with strict 1.2s timeout so it NEVER stalls > 1.5s
+    model_name = resolve_default_ollama_model(OLLAMA_URL)
+    try:
+        mem_note = highlights[0]["title"] if highlights else "none"
+        prompt = (
+            "Rewrite this into a crisp 2-3 sentence spoken briefing starting with 'Welcome back, sir.' "
+            f"(no markdown, no PII):\nDraft: {fallback_reply}\nLast memory: {mem_note}\nActive URL: {active_url}"
+        )
+        resp = httpx.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": model_name,
+                "prompt": prompt,
+                "stream": False,
+                "think": False,
+                "keep_alive": "15m",
+                "options": {"num_ctx": 4096, "temperature": 0.2, "num_predict": 110},
+            },
+            timeout=1.2,
+        )
+        if resp.status_code == 200:
+            txt = strip_think_blocks(resp.json().get("response") or "")
+            if txt and txt.lower().startswith(("welcome back, sir", "hey sir")):
+                reply_txt = txt[:380]
+                return {
+                    "ok": True,
+                    "spoken_reply": reply_txt,
+                    "spoken_sentences": split_spoken_sentences(reply_txt),
+                    "highlights": highlights,
+                    "suggested_action": suggested_action,
+                    "model": model_name,
+                }
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "spoken_reply": fallback_reply,
+        "spoken_sentences": split_spoken_sentences(fallback_reply),
+        "highlights": highlights,
+        "suggested_action": suggested_action,
+        "model": "deterministic",
+    }

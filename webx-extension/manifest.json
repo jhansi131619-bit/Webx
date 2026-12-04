@@ -8,9 +8,25 @@
     "sidePanel",
     "storage",
     "tabs",
+    "tabGroups",
     "scripting",
     "activeTab",
-    "declarativeNetRequest"
+    "offscreen",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "rules/consent/rules.json",
+        "rules/tracker_entities.json",
+        "cmp_rules.json"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
   ],
   "host_permissions": [
     "<all_urls>"
@@ -38,9 +54,29 @@
     {
       "matches": [
         "http://*/*",
-        "https://*/*"
+        "https://*/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
       ],
       "js": [
+        "gpc_inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "policy.js",
+        "superpowers_ui.js",
+        "voice_blob.js",
+        "overlay.js",
         "content.js"
       ],
       "run_at": "document_idle",
@@ -53,6 +89,11 @@
         "id": "trackers",
         "enabled": true,
         "path": "rules/trackers.json"
+      },
+      {
+        "id": "gpc",
+        "enabled": true,
+        "path": "rules/gpc.json"
       }
     ]
   },
@@ -63,6 +104,27 @@
         "mac": "Command+Shift+Y"
       },
       "description": "Open Webx"
+    },
+    "toggle_voice_copilot": {
+      "suggested_key": {
+        "default": "Alt+Shift+W",
+        "mac": "Alt+Shift+W"
+      },
+      "description": "Toggle Webx Ambient Voice Co-Pilot"
+    },
+    "toggle-explain": {
+      "suggested_key": {
+        "default": "Alt+Shift+E",
+        "mac": "Alt+Shift+E"
+      },
+      "description": "Toggle Webx Cursor Explain mode"
+    },
+    "circle-search": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Open Webx Freehand Circle-to-Search"
     }
   }
 }

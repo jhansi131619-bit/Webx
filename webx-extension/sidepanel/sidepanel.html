@@ -1,246 +1,935 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Webx — Mission Control</title>
+  <meta name="color-scheme" content="dark light">
+  <title>Webx</title>
+  <link rel="stylesheet" href="../tokens.css">
   <link rel="stylesheet" href="sidepanel.css">
 </head>
+
 <body>
   <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40">
-            <path d="M20 4 33 9v10c0 8-5.7 14.5-13 17C12.7 33.5 7 27 7 19V9l13-5Z" fill="none" stroke="currentColor" stroke-width="2.2"/>
-            <path d="M14 20.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </span>
-        <span class="brand-copy">
-          <strong>Webx</strong>
-          <small>Voice browser agent</small>
-        </span>
-      </div>
-      <div class="topbar-actions">
-        <button class="engine-pill" id="engine-pill" type="button" title="Open voice settings">Browser voice</button>
-        <button class="icon-button" id="settings-button" type="button" aria-label="Open settings" title="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill="none" stroke="currentColor" stroke-width="1.7"/>
-            <path d="M19.4 13.3a7.8 7.8 0 0 0 0-2.6l2-1.5-2-3.4-2.5 1a8 8 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a8 8 0 0 0-2.2 1.3l-2.5-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.6l-2 1.5 2 3.4 2.5-1a8 8 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a8 8 0 0 0 2.2-1.3l2.5 1 2-3.4-2-1.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          </svg>
-        </button>
-      </div>
-    </header>
+    <div class="topbar-wrap glass">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="brand-dot"></span>
+          </span>
+          <strong class="brand-wordmark">Webx</strong>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="state-pill state-idle" id="state-pill" data-state="idle" role="status" aria-live="polite">
+            <span class="state-glyph" aria-hidden="true">●</span>
+            <span id="state-label">Ready</span>
+          </span>
+          <button class="btn-icon" id="theme-toggle-btn" type="button" aria-pressed="false"
+            aria-label="Toggle dark theme" title="Toggle theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="text-button" id="voice-toggle-btn" type="button" aria-pressed="true"
+            aria-label="Toggle spoken voice narration" title="Voice narration">
+            Voice on
+          </button>
+          <button class="text-button" id="site-pause-toggle-btn" type="button" aria-pressed="false"
+            aria-label="Pause Webx on this site" title="Pause on this site">
+            Pause site
+          </button>
+          <button class="btn-icon" id="settings-button" type="button" aria-label="Open settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill="none" stroke="currentColor"
+                stroke-width="1.7" />
+              <path
+                d="M19.4 13.3a7.8 7.8 0 0 0 0-2.6l2-1.5-2-3.4-2.5 1a8 8 0 0 0-2.2-1.3L14.3 3h-4l-.4 2.5a8 8 0 0 0-2.2 1.3l-2.5-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.6l-2 1.5 2 3.4 2.5-1a8 8 0 0 0 2.2 1.3l.4 2.5h4l.4-2.5a8 8 0 0 0 2.2-1.3l2.5 1 2-3.4-2-1.5Z"
+                fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="btn-icon" id="close-sidepanel-btn" type="button" aria-label="Close side panel"
+            title="Close side panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="seg-tabs" id="workspace-tabs" role="tablist" aria-label="Webx Workspaces">
+        <div class="seg-thumb" id="seg-thumb" aria-hidden="true"></div>
+        <button class="seg-tab active" id="tab-vault" type="button" role="tab" data-tab="vault" aria-selected="true"
+          tabindex="0" aria-controls="panel-vault">Apply</button>
+        <button class="seg-tab" id="tab-live" type="button" role="tab" data-tab="live" aria-selected="false"
+          tabindex="-1" aria-controls="panel-live">Live</button>
+        <button class="seg-tab" id="tab-skills" type="button" role="tab" data-tab="skills" aria-selected="false"
+          tabindex="-1" aria-controls="panel-skills">Skills</button>
+      </nav>
+    </div>
 
     <main class="content">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-meta">
-          <span class="eyebrow">Mission control</span>
-          <span class="state-pill state-idle" id="state-pill">
-            <span class="state-dot" aria-hidden="true"></span>
-            <span id="state-label">Idle</span>
-          </span>
-        </div>
-        <h1 id="hero-title">Point. Speak. <em>Done.</em></h1>
-        <p class="hero-sub" id="status-copy">Open a live product page, then ask Webx to move the price into your target form.</p>
+      <div id="panel-live" class="tab-panel" role="tabpanel" aria-labelledby="tab-live">
+        <section class="card glass jarvis-stage" id="jarvis-stage-card" data-state="idle" aria-labelledby="jarvis-title">
+          <div class="jarvis-header">
+            <div class="jarvis-title-group">
+              <h2 class="jarvis-eyebrow" id="jarvis-title">TALK TO WEBX</h2>
+              <span class="tag jarvis-state-tag" id="jarvis-state-badge" data-state="idle" role="status"
+                aria-live="polite">Idle</span>
+            </div>
+            <div class="jarvis-header-actions">
+              <label class="check-row jarvis-autolisten-label">
+                <input id="jarvis-autolisten-toggle" type="checkbox">
+                <span>Auto-listen</span>
+              </label>
+              <button class="btn-secondary jarvis-stop-btn" id="jarvis-stop-btn" type="button" hidden>Stop</button>
+            </div>
+          </div>
 
-        <div class="voice-zone" id="voice-zone">
-          <span class="voice-orbit" aria-hidden="true"></span>
-          <button class="mic-button" id="mic-button" type="button" aria-label="Start voice command" aria-pressed="false">
-            <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="8.5" y="3.5" width="7" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-              <path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7v3M8.8 20.7h6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
-            <span class="mic-stop" aria-hidden="true"></span>
-          </button>
-          <span class="waveform" id="waveform" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-          </span>
-        </div>
+          <div class="jarvis-hero-center">
+            <button class="jarvis-orb" id="jarvis-orb-btn" type="button" data-state="idle" aria-pressed="false"
+              aria-label="Talk to Webx hands-free (Alt+Shift+V)" title="Talk to Webx (Alt+Shift+V)">
+              <canvas id="jarvis-orb-canvas" width="76" height="76" aria-hidden="true"
+                style="position:absolute;inset:-12px;width:76px;height:76px;pointer-events:none;"></canvas>
+              <span class="jarvis-orb-ring" aria-hidden="true"></span>
+              <span class="jarvis-orb-ring jarvis-orb-ring--outer" aria-hidden="true"></span>
+              <span class="jarvis-orb-core" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                  <line x1="8.5" y1="22" x2="15.5" y2="22" />
+                </svg>
+              </span>
+            </button>
+            <p class="jarvis-caption" id="jarvis-live-caption" aria-live="polite">Tap to speak</p>
+          </div>
 
-        <p class="transcript" id="transcript" aria-live="polite">Tap to speak, or type a command below.</p>
-        <p class="voice-note" id="voice-note">Text commands always work. Voice uses ElevenLabs when configured, then your browser.</p>
-      </section>
+          <form class="command-bar talk-composer" id="command-form">
+            <label class="sr-only" for="command-input">Command</label>
+            <input id="command-input" name="command" type="text" placeholder="Type a command…" autocomplete="off"
+              spellcheck="false">
+            <button class="btn-secondary talk-plan-btn" id="plan-btn" type="button"
+              title="Generate step-by-step plan for approval">Plan</button>
+            <button class="btn-primary btn--round send-button" id="send-btn" type="submit" aria-label="Run command"
+              title="Run command (Enter)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </form>
 
-      <form class="command-bar" id="command-form">
-        <label class="sr-only" for="command-input">Command</label>
-        <input id="command-input" name="command" type="text" placeholder="Get price and apply to target form" autocomplete="off" spellcheck="false">
-        <button class="send-button" type="submit" aria-label="Run command">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-      </form>
+          <div class="talk-suggestions">
+            <p class="talk-suggestions-label">Suggested commands:</p>
+            <div class="jarvis-hints" id="jarvis-hints" role="group" aria-label="Suggested commands">
+              <button class="jarvis-hint-chip" type="button"
+                data-voice-hint="Open YouTube and play PewDiePie's latest video">Open YouTube &amp; play…</button>
+              <button class="jarvis-hint-chip" type="button" data-voice-hint="Explain this in 3 mins">Explain this in 3
+                mins</button>
+              <button class="jarvis-hint-chip" type="button" data-voice-hint="Organize my tabs">Organize my
+                tabs</button>
+            </div>
+          </div>
 
-      <div class="quick-actions" role="group" aria-label="Quick actions">
-        <button class="chip chip-primary" type="button" data-action="mission">Run mission</button>
-        <button class="chip" type="button" data-action="privacy">Reject cookies</button>
-        <button class="chip" type="button" data-action="capture">Capture price</button>
-        <button class="chip" type="button" data-action="fill">Fill form</button>
-        <button class="chip" type="button" data-action="reset">Reset</button>
+          <div class="jarvis-feed" id="jarvis-feed" hidden aria-live="polite"></div>
+        </section>
+
+        <section class="card glass proactive-card" id="proactive-context-card" aria-labelledby="proactive-title">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+              <h2 id="proactive-title">Webx Noticed</h2>
+              <span class="tag proactive-badge" id="proactive-badge">Scanning page…</span>
+            </div>
+            <span class="tag" id="proactive-tabs-chip" hidden></span>
+          </div>
+          <p class="field-note" id="proactive-subtitle" style="margin:0 0 10px;">Detecting page context…</p>
+          <div class="action-row" style="gap:8px;flex-wrap:wrap;">
+            <button class="btn-primary" id="proactive-primary-btn" type="button"
+              style="min-height:44px;flex:1 1 150px;">Explain with Juno &amp; Mira</button>
+            <button class="btn-secondary" id="proactive-secondary-btn" type="button" style="min-height:44px;">Comfort
+              Lens</button>
+          </div>
+          <div class="canvas-progress-row" id="proactive-progress-row" hidden style="margin-top:10px;">
+            <span class="canvas-progress-label" id="proactive-progress-label">Working…</span>
+            <div class="canvas-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+              aria-valuenow="0">
+              <div class="canvas-progress-fill" id="proactive-progress-fill"></div>
+            </div>
+          </div>
+          <div class="hero-error" id="hero-error" hidden role="alert" style="margin-top:10px;">
+            <p class="hero-error-text" id="hero-error-text"></p>
+            <div class="hero-error-actions">
+              <button class="hero-retry-btn" id="hero-retry-btn" type="button">Try again</button>
+              <button class="hero-cancel-btn" id="hero-error-dismiss-btn" type="button">Dismiss</button>
+            </div>
+          </div>
+          <div class="hero-result" id="hero-result" hidden aria-live="polite" style="margin-top:10px;"></div>
+        </section>
+
+        <section class="empty-state" id="empty-state" aria-labelledby="empty-title" hidden>
+          <h1 id="empty-title">What should I do on this page?</h1>
+          <p class="empty-copy" id="status-copy">Pick a task below or ask Webx in the bar.</p>
+          <div class="example-list" role="group" aria-label="Example tasks">
+            <button class="example-btn" type="button" data-example="Compare this search across tabs">Compare this search
+              across tabs</button>
+            <button class="example-btn" type="button" data-example="Find best value and pre-fill form">Find best value
+              &amp; pre-fill form</button>
+            <button class="example-btn" type="button" data-example="Fix page accessibility">Fix page
+              accessibility</button>
+          </div>
+        </section>
+
+        <section class="approval-sheet glass" id="approval-sheet" hidden role="alertdialog" aria-modal="true"
+          aria-labelledby="approval-title">
+          <div class="approval-head">
+            <span class="approval-badge" aria-hidden="true">!</span>
+            <h2 id="approval-title">Needs your approval</h2>
+          </div>
+          <p class="approval-message" id="approval-message">Review this action before continuing.</p>
+          <div id="guardian-pin-wrap" hidden style="margin:8px 0;">
+            <label class="field"><span>Guardian Family PIN (4 digits)</span><input id="guardian-pin-entry"
+                type="password" inputmode="numeric" maxlength="4" placeholder="••••" /></label>
+          </div>
+          <div class="approval-actions">
+            <button class="btn-secondary" id="approval-cancel" type="button">Stop</button>
+            <button class="btn-primary" id="approval-approve" type="button">Approve &amp; continue</button>
+          </div>
+        </section>
+
+        <section class="card" id="page-brief-card" aria-labelledby="page-brief-title">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 id="page-brief-title">Page Brief</h2>
+              <span class="tag" id="page-brief-type">Web Page</span>
+              <span class="tag" id="webmcp-badge">WebMCP</span>
+            </div>
+            <button class="text-button" id="refresh-brief-btn" type="button">Refresh Brief</button>
+          </div>
+          <ul class="brief-lines" id="page-brief-lines"></ul>
+          <div id="brief-price-history" style="margin: 8px 0;" hidden></div>
+          <p class="field-note" id="brief-true-total" hidden></p>
+          <div class="brief-pills" id="page-brief-pills" role="group" aria-label="Suggested actions"></div>
+          <details class="tools-dropdown" id="more-tools-dropdown">
+            <summary class="tools-dropdown-trigger">
+              <span>More tools</span>
+              <span class="tools-dropdown-caret" aria-hidden="true">▾</span>
+            </summary>
+            <div class="tools-dropdown-menu">
+              <div class="brief-pills" id="more-tools-pills" role="group" aria-label="Additional page actions" hidden></div>
+              <div class="brief-pills brief-pills--tools" id="everyday-tools-pills" role="group" aria-label="Everyday Superpowers">
+                <button class="brief-pill" id="sp-clean-link-btn" type="button">Copy clean link</button>
+                <button class="brief-pill" id="sp-comfort-btn" type="button">Comfort Lens</button>
+                <button class="brief-pill" id="sp-unit-price-btn" type="button">Unit-Price X-Ray</button>
+                <button class="brief-pill" id="sp-hopper-btn" type="button">Clip Hopper</button>
+                <button class="brief-pill" id="sp-numbers-btn" type="button">Click Numbers</button>
+                <button class="brief-pill" id="sp-mindmap-btn" type="button">Web-to-Mindmap</button>
+                <button class="brief-pill" id="sp-mission-btn" type="button">Mission Mode</button>
+                <button class="brief-pill" id="sp-dev-studio-btn" type="button">Dev Studio</button>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card glass" id="video-copilot-card" aria-labelledby="video-copilot-title" hidden>
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 id="video-copilot-title">Video Co-Pilot</h2>
+              <span class="tag" id="video-copilot-tag">YouTube · Local</span>
+            </div>
+            <button class="btn-secondary popout-pill-btn" id="video-popout-btn" type="button"
+              data-testid="video-popout-btn">Pop out</button>
+          </div>
+          <div class="canvas-progress-row" id="video-progress-row" hidden style="margin-bottom:8px;">
+            <span class="canvas-progress-label" id="video-progress-label">Analyzing video…</span>
+            <div class="canvas-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+              aria-valuenow="0">
+              <div class="canvas-progress-fill" id="video-progress-fill"></div>
+            </div>
+          </div>
+          <div class="action-row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <input id="video-jump-input" type="text" placeholder="Jump to where they explain…"
+              aria-label="Jump to video topic" style="flex:1 1 160px;min-height:44px;" />
+            <button class="btn-primary" id="video-jump-btn" type="button" style="min-height:44px;">Jump</button>
+          </div>
+          <div class="brief-pills" role="group" aria-label="Video Co-Pilot actions">
+            <button class="brief-pill" id="video-chapters-btn" type="button" style="min-height:44px;">Chapters</button>
+            <button class="brief-pill" id="video-mindmap-btn" type="button" style="min-height:44px;">Mindmap This
+              Video</button>
+            <button class="brief-pill" id="video-voice-btn" type="button" style="min-height:44px;">Voice
+              Summary</button>
+          </div>
+          <div class="brief-pills" id="video-chapters-list" role="group" aria-label="Clickable video chapters"
+            style="margin-top:8px;" hidden></div>
+          <div id="video-jump-result"
+            style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;" hidden>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="tag" id="video-jump-ts">00:00</span>
+              <span class="field-note" id="video-jump-source" style="margin:0;"></span>
+            </div>
+            <p id="video-jump-quote" style="margin:0 0 6px;font-weight:600;font-size:13px;"></p>
+            <p class="field-note" id="video-jump-summary" style="margin:0 0 8px;"></p>
+            <button class="btn-secondary" id="video-explain-frame-btn" type="button" style="min-height:44px;">Explain
+              this frame</button>
+          </div>
+        </section>
+
+        <section class="card glass" id="dev-studio-card" aria-labelledby="dev-studio-title" hidden>
+          <div class="card-head">
+            <h2 id="dev-studio-title">Dev Studio: Site Readiness</h2>
+            <button class="btn-secondary" id="dev-studio-copy-btn" type="button">Copy WebMCP JSON</button>
+          </div>
+          <p class="field-note" id="dev-studio-scores"></p>
+          <pre id="dev-studio-json" style="font-size:11px;max-height:140px;overflow:auto;margin:6px 0 0;"></pre>
+        </section>
+
+        <section class="card" id="memory-card" aria-labelledby="memory-title">
+          <div class="card-head">
+            <h2 id="memory-title">Local Web Memory</h2>
+            <button class="text-button danger" id="memory-clear-btn" type="button">Clear local memory</button>
+          </div>
+          <div class="action-row" style="gap:6px;">
+            <input id="memory-query-input" type="text" placeholder="What did I compare? Which sites got my phone?"
+              style="flex:1 1 160px;min-height:44px;" />
+            <button class="btn-secondary" id="memory-search-btn" type="button">Search</button>
+          </div>
+          <div id="memory-results" style="margin-top:8px;"></div>
+        </section>
+
+        <section class="card glass" id="mission-stepper-card" aria-labelledby="mission-stepper-title" hidden>
+          <div class="card-head">
+            <h2 id="mission-stepper-title">Unified Mission Mode</h2>
+            <span class="tag" id="mission-status">Running</span>
+          </div>
+          <ol class="timeline" id="mission-stepper-list"></ol>
+        </section>
+
+        <section class="card" id="tab-organizer-card" aria-labelledby="tab-organizer-title" hidden>
+          <div class="card-head">
+            <h2 id="tab-organizer-title">Tab Organizer</h2>
+            <span class="tag" id="tab-organizer-status">Ready</span>
+          </div>
+          <p class="field-note" id="tab-organizer-progress" hidden></p>
+          <div id="tab-organizer-duplicates" class="tab-dup-banner" hidden></div>
+          <div id="tab-organizer-groups" class="tab-groups-list"></div>
+          <div class="action-row" id="tab-organizer-footer" style="margin-top:10px;flex-wrap:wrap;" hidden>
+            <button class="btn-secondary" id="tab-ungroup-all-btn" type="button">Ungroup all</button>
+            <button class="btn-secondary" id="tab-hibernate-btn" type="button">Hibernate idle tabs</button>
+          </div>
+          <div id="hibernated-tabs-list" style="margin-top:8px;" hidden></div>
+          <div class="workspace-box" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
+            <div class="action-row" style="flex-wrap:wrap;gap:6px;">
+              <input id="workspace-name-input" type="text" placeholder="Workspace name (e.g. Exam Prep)"
+                style="flex:1 1 140px;min-height:44px;" />
+              <button class="btn-secondary" id="workspace-save-btn" type="button">Save Workspace</button>
+              <button class="btn-secondary" id="workspace-save-close-btn" type="button">Save &amp; Close Tabs</button>
+            </div>
+            <div id="workspaces-list" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+          </div>
+        </section>
+
+        <section class="card glass" id="explainer-stage-card" aria-labelledby="explainer-stage-heading" hidden>
+          <div class="card-head">
+            <h2 id="explainer-stage-heading">Visual Explainer</h2>
+            <span class="tag">Juno &amp; Mira · Show &amp; Tell</span>
+          </div>
+          <p class="field-note" id="explainer-status" hidden></p>
+          <div id="explainer-mount"></div>
+        </section>
+
+        <section class="card briefing-player glass" id="tab-briefing-card" aria-labelledby="briefing-headline" hidden>
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+              <h2 id="briefing-headline">Audio Briefing</h2>
+              <span class="tag">Local · Juno &amp; Mira</span>
+            </div>
+            <div class="action-row" style="gap:6px;">
+              <button class="btn-secondary popout-pill-btn" id="briefing-popout-btn" type="button">Pop out</button>
+              <label class="briefing-autofollow-label">
+                <input type="checkbox" id="briefing-autofollow-toggle" checked />
+                <span>Auto-follow tabs</span>
+              </label>
+            </div>
+          </div>
+          <p class="field-note" id="briefing-status" hidden></p>
+          <div class="briefing-controls" id="briefing-controls" hidden>
+            <button class="btn-icon" id="briefing-prev-btn" type="button" aria-label="Previous turn"
+              title="Previous turn">⏮</button>
+            <button class="btn-primary btn--round briefing-play-btn" id="briefing-play-btn" type="button"
+              aria-label="Play briefing" title="Play / Pause">▶</button>
+            <button class="btn-icon" id="briefing-next-btn" type="button" aria-label="Next turn"
+              title="Next turn">⏭</button>
+            <div class="briefing-eq" id="briefing-eq" aria-hidden="true">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </div>
+            <span class="tag" id="briefing-progress">Turn 1 of 4</span>
+          </div>
+          <ol class="briefing-transcript" id="briefing-transcript"></ol>
+          <div class="action-row" style="margin-top:8px;flex-wrap:wrap;gap:6px;">
+            <button class="btn-secondary" id="briefing-pocket-btn" type="button">Export to Phone / Offline WAV</button>
+          </div>
+          <div id="briefing-pocket-mount" style="margin-top:8px;" hidden></div>
+        </section>
+
+        <section class="card glass" id="mindmap-stage-card" aria-labelledby="mindmap-stage-title" hidden>
+          <div class="card-head">
+            <h2 id="mindmap-stage-title">Web-to-Mindmap</h2>
+            <div class="action-row" style="gap:6px;">
+              <button class="btn-secondary popout-pill-btn" id="mindmap-popout-btn" type="button"
+                data-testid="mindmap-popout-btn">Pop out</button>
+              <button class="btn-secondary" id="mindmap-expand-btn" type="button">Expand</button>
+            </div>
+          </div>
+          <p class="field-note" id="mindmap-status" hidden></p>
+          <div id="mindmap-mount"></div>
+        </section>
+
+        <section class="card glass" id="canvas-stage-card" aria-labelledby="canvas-stage-title" hidden>
+          <div class="card-head">
+            <h2 id="canvas-stage-title">Webx Canvas</h2>
+            <div class="action-row" style="gap:6px;">
+              <button class="text-button" id="canvas-speak-btn" type="button">Speak summary</button>
+              <button class="btn-secondary popout-pill-btn" id="canvas-popout-btn" type="button">Pop out</button>
+              <button class="btn-secondary" id="canvas-expand-btn" type="button">Expand tab</button>
+            </div>
+          </div>
+          <p class="field-note" id="canvas-stage-status" hidden></p>
+          <div id="canvas-mount"></div>
+        </section>
+
+        <details class="tools-drawer card" id="all-tools-drawer">
+          <summary class="tools-drawer-summary" id="all-tools-toggle">
+            <span>All Tools</span>
+            <span class="tools-drawer-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="tools-drawer-body">
+            <div class="tools-quick-grid" role="group" aria-label="All Webx tools">
+              <button class="chip" id="explain-mode-toggle" type="button" aria-pressed="false">Explain Mode</button>
+              <button class="chip" id="compose-canvas-btn" type="button" data-action="composeCanvas">Generate
+                mini-app</button>
+              <button class="chip" id="brief-tabs-btn" type="button" data-action="briefTabs">Brief open tabs</button>
+              <button class="chip" id="organize-tabs-btn" type="button" data-action="organizeTabs">Organize
+                tabs</button>
+              <button class="chip" type="button" data-action="compare">Compare search</button>
+              <button class="chip" type="button" data-action="healA11y">Heal a11y</button>
+            </div>
+            <section class="card" id="search-compare-card" aria-labelledby="search-compare-title">
+              <div class="card-head">
+                <h2 id="search-compare-title">Search Compare</h2>
+                <button class="text-button" id="detect-search-btn" type="button">Detect</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+                <label class="sr-only" for="search-query-input">Search query</label>
+                <input id="search-query-input" type="text" placeholder="Search query (e.g. washing machine 7kg)"
+                  style="flex:1 1 160px;" />
+                <button class="btn-primary" id="compare-search-btn" type="button">Compare Search</button>
+              </div>
+              <details id="search-tabs-toggle" style="margin-bottom:8px;">
+                <summary style="cursor:pointer;font-size:12px;color:var(--text-2);">+ Search on another open tab
+                </summary>
+                <div id="search-tabs-list" style="margin-top:6px;"></div>
+              </details>
+              <div id="search-compare-results" hidden></div>
+            </section>
+
+            <section class="card" id="task-mode-card" aria-labelledby="task-mode-title">
+              <div class="card-head">
+                <h2 id="task-mode-title">Find What Matters</h2>
+                <button class="text-button" id="focus-mode-toggle" type="button" aria-pressed="false">Focus
+                  mode</button>
+              </div>
+              <div class="action-row">
+                <input id="task-question-input" type="text" placeholder="Ask about deadlines, fees, requirements…" />
+                <button class="btn-primary" id="task-ask-btn" type="button">Find answer</button>
+              </div>
+              <p class="field-note" id="task-scan-status" hidden></p>
+              <div id="task-answers-list" hidden></div>
+            </section>
+
+            <section class="card" id="trap-shield-card" aria-labelledby="trap-shield-title">
+              <div class="card-head">
+                <h2 id="trap-shield-title">Trap &amp; GPC Shield</h2>
+                <span class="tag" id="gpc-status-pill">Sec-GPC: 1 active</span>
+              </div>
+              <p class="field-note" id="gpc-observation">Global Privacy Control header &amp; navigator signal enabled.
+              </p>
+              <div class="action-row">
+                <button class="btn-secondary" id="scan-traps-btn" type="button">Scan traps</button>
+                <button class="btn-primary" id="disarm-traps-btn" type="button">Disarm traps</button>
+              </div>
+              <div id="trap-list" hidden></div>
+            </section>
+
+            <section class="card" id="plan-card" hidden aria-labelledby="plan-title">
+              <div class="card-head">
+                <h2 id="plan-title">Execution Plan</h2>
+                <span class="tag" id="plan-source">template</span>
+              </div>
+              <ol class="timeline" id="plan-steps"></ol>
+              <div class="approval-actions">
+                <button class="btn-primary" id="approve-run-btn" type="button">Approve &amp; Run</button>
+              </div>
+            </section>
+
+            <section class="receipt-ticket" id="receipt-ticket-card" aria-labelledby="receipt-ticket-title">
+              <div class="card-head">
+                <h2 id="receipt-ticket-title">Signed Receipt</h2>
+                <span class="receipt-sig-ok" id="receipt-sig-status">Ready to sign</span>
+              </div>
+              <p class="receipt-meta" id="receipt-digest">sha256:pending</p>
+              <p class="receipt-meta" id="receipt-provider-log">TTS: Underdog-Woof (Juno) · Local</p>
+              <p class="receipt-meta receipt-network-local" id="receipt-network-proof">Network: Local only · 0 external
+                calls</p>
+              <div class="approval-actions">
+                <button class="btn-secondary" id="play-receipt" type="button">Speak receipt</button>
+                <button class="btn-secondary" id="export-receipt-btn" type="button" hidden>Export receipt.json</button>
+              </div>
+            </section>
+
+            <details class="tools-subdrawer card" id="diagnostics-drawer">
+              <summary class="tools-drawer-summary" id="diagnostics-toggle">
+                <span>Runbook, Results &amp; Activity</span>
+                <span class="tools-drawer-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <div class="tools-drawer-body">
+                <section class="card runbook" aria-labelledby="runbook-title">
+                  <div class="card-head">
+                    <h2 id="runbook-title">Task &amp; steps</h2>
+                    <span class="mono" id="run-time">—</span>
+                  </div>
+                  <p class="task-text" id="transcript" aria-live="polite">No active task yet.</p>
+                  <ol class="timeline" id="timeline">
+                    <li class="step" data-phase="consent" data-state="idle">
+                      <span class="step-index">1</span>
+                      <span class="step-copy"><strong>Privacy sentinel</strong><small
+                          id="phase-consent">Waiting</small></span>
+                      <span class="step-mark" aria-hidden="true"></span>
+                    </li>
+                    <li class="step" data-phase="capture" data-state="idle">
+                      <span class="step-index">2</span>
+                      <span class="step-copy"><strong>Context capture</strong><small
+                          id="phase-capture">Waiting</small></span>
+                      <span class="step-mark" aria-hidden="true"></span>
+                    </li>
+                    <li class="step" data-phase="handoff" data-state="idle">
+                      <span class="step-index">3</span>
+                      <span class="step-copy"><strong>Cross-tab handoff</strong><small
+                          id="phase-handoff">Waiting</small></span>
+                      <span class="step-mark" aria-hidden="true"></span>
+                    </li>
+                    <li class="step" data-phase="fill" data-state="idle">
+                      <span class="step-index">4</span>
+                      <span class="step-copy"><strong>Form fill</strong><small id="phase-fill">Waiting</small></span>
+                      <span class="step-mark" aria-hidden="true"></span>
+                    </li>
+                    <li class="step" data-phase="verify" data-state="idle">
+                      <span class="step-index">5</span>
+                      <span class="step-copy"><strong>Receipt verify</strong><small id="phase-verify">Waiting</small></span>
+                      <span class="step-mark" aria-hidden="true"></span>
+                    </li>
+                  </ol>
+                </section>
+
+                <section class="card capture" aria-labelledby="capture-title">
+                  <div class="card-head">
+                    <h2 id="capture-title">Results</h2>
+                    <span class="tag" id="capture-method">No data</span>
+                  </div>
+                  <p class="empty" id="capture-empty">No price captured yet.</p>
+                  <div class="capture-body" id="capture-body" hidden>
+                    <p class="capture-price" id="capture-price">$0.00</p>
+                    <p id="capture-product" class="task-text"></p>
+                    <p id="capture-source" class="field-note"></p>
+                    <p id="capture-note" class="field-note"></p>
+                  </div>
+                  <div id="compare-list" hidden>
+                    <p id="compare-summary" class="field-note"></p>
+                    <button class="text-button" id="show-overlay" type="button">Show overlay</button>
+                    <div class="table-wrap">
+                      <table id="compare-table">
+                        <thead>
+                          <tr>
+                            <th data-sort="host">Site</th>
+                            <th data-sort="priceValue">Price</th>
+                            <th data-sort="availability">Stock</th>
+                            <th data-sort="confidence">Conf</th>
+                            <th>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody id="compare-body"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card" aria-labelledby="activity-title">
+                  <div class="card-head">
+                    <h2 id="activity-title">Activity</h2>
+                    <div>
+                      <button class="text-button" id="cloud-sync" type="button">Sync</button>
+                      <button class="text-button" id="clear-log" type="button">Clear</button>
+                    </div>
+                  </div>
+                  <ul class="log-list" id="log-list"></ul>
+                </section>
+
+                <section class="card" id="history-card" hidden aria-labelledby="history-title">
+                  <div class="card-head">
+                    <h2 id="history-title">Run history <span class="tag" id="history-count">0</span></h2>
+                    <button class="text-button" id="refresh-history" type="button">Refresh</button>
+                  </div>
+                  <ul class="log-list" id="history-list"></ul>
+                </section>
+              </div>
+            </details>
+          </div>
+        </details>
       </div>
 
-      <section class="card runbook" aria-labelledby="runbook-title">
-        <div class="card-head">
-          <h2 id="runbook-title">Runbook</h2>
-          <span class="mono" id="run-time">—</span>
-        </div>
-        <ol class="timeline" id="timeline">
-          <li class="step" data-phase="consent" data-state="idle">
-            <span class="step-index">01</span>
-            <span class="step-copy"><strong>Privacy sentinel</strong><small id="phase-consent">Waiting</small></span>
-            <span class="step-mark" aria-hidden="true"></span>
-          </li>
-          <li class="step" data-phase="capture" data-state="idle">
-            <span class="step-index">02</span>
-            <span class="step-copy"><strong>Context capture</strong><small id="phase-capture">Waiting</small></span>
-            <span class="step-mark" aria-hidden="true"></span>
-          </li>
-          <li class="step" data-phase="handoff" data-state="idle">
-            <span class="step-index">03</span>
-            <span class="step-copy"><strong>Cross-tab handoff</strong><small id="phase-handoff">Waiting</small></span>
-            <span class="step-mark" aria-hidden="true"></span>
-          </li>
-          <li class="step" data-phase="fill" data-state="idle">
-            <span class="step-index">04</span>
-            <span class="step-copy"><strong>Form fill</strong><small id="phase-fill">Waiting</small></span>
-            <span class="step-mark" aria-hidden="true"></span>
-          </li>
-          <li class="step" data-phase="verify" data-state="idle">
-            <span class="step-index">05</span>
-            <span class="step-copy"><strong>Receipt verify</strong><small id="phase-verify">Waiting</small></span>
-            <span class="step-mark" aria-hidden="true"></span>
-          </li>
-        </ol>
-      </section>
+      <div id="panel-vault" class="tab-panel" role="tabpanel" aria-labelledby="tab-vault">
+        <section class="card glass apply-welcome" aria-labelledby="apply-welcome-title">
+          <p class="apply-kicker">WEBX APPLY</p>
+          <h1 id="apply-welcome-title">Apply with your facts in control</h1>
+          <p class="field-note">Save your details once. Check the job source, review every suggested answer, then decide whether to submit.</p>
+          <ol class="apply-journey" aria-label="Application steps">
+            <li><span>1</span>Profile</li>
+            <li><span>2</span>Job link</li>
+            <li><span>3</span>Review</li>
+            <li><span>4</span>Submit</li>
+            <li><span>5</span>Receipt</li>
+          </ol>
+        </section>
 
-      <section class="card capture" aria-labelledby="capture-title">
-        <div class="card-head">
-          <h2 id="capture-title">Captured data</h2>
-          <span class="tag" id="capture-method">No data</span>
-        </div>
-        <p class="empty" id="capture-empty">No price captured yet. Run a mission or capture a price from the active tab.</p>
-        <div class="capture-body" id="capture-body" hidden>
-          <p class="capture-price" id="capture-price">$0.00</p>
-          <p class="capture-product" id="capture-product">—</p>
-          <a class="capture-source" id="capture-source" href="#" target="_blank" rel="noreferrer">—</a>
-          <p class="capture-meta" id="capture-meta">—</p>
-        </div>
-        <div class="metrics">
-          <div class="metric"><strong id="metric-trackers">0</strong><span>Trackers blocked</span></div>
-          <div class="metric"><strong id="metric-tabs">0</strong><span>Tabs orchestrated</span></div>
-          <div class="metric"><strong id="metric-duration">0.0s</strong><span>Run time</span></div>
-        </div>
-      </section>
+        <section class="card glass" id="dropzone-card" aria-labelledby="dropzone-title">
+          <div class="card-head">
+            <h2 id="dropzone-title">1. Set up your profile</h2>
+            <span class="tag">Local Â· Zero Cloud</span>
+          </div>
+          <p class="field-note resume-dropzone-intro">Add a resume once, or type your details. Webx shows extracted suggestions before saving them.</p>
+          <button class="btn-secondary" id="profile-manual-entry-btn" type="button">Type my details</button>
+          <p class="field-note">PDF, Office, and photo files use the local Webx reader. Text files can be read directly in the extension.</p>
+          <div id="dropzone-area" class="resume-dropzone-area">
+            <label class="field-note" for="dropzone-file-input">Drop your resume here, or choose PDF, DOCX, PPTX, XLSX, TXT, CSV, or a photo</label>
+            <input id="dropzone-file-input" type="file" accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.jpg,.jpeg,.png" />
+          </div>
+          <p class="field-note" id="dropzone-status" hidden></p>
+          <div id="resume-profile-preview" class="resume-profile-preview" hidden></div>
+          <div class="action-row resume-dropzone-actions" id="dropzone-actions" hidden>
+            <button class="btn-primary" id="dropzone-autofill-btn" type="button">Save selected details to profile</button>
+            <button class="btn-secondary" id="dropzone-review-form-btn" type="button" disabled>Review open form</button>
+          </div>
+          <details class="resume-more-actions">
+            <summary>Explore this document</summary>
+            <div class="action-row">
+              <button class="btn-secondary" id="dropzone-mindmap-btn" type="button">Turn into Mindmap</button>
+              <button class="btn-secondary" id="dropzone-explain-btn" type="button">Explain with Juno &amp; Mira</button>
+            </div>
+          </details>
+        </section>
 
-      <section class="card activity" aria-labelledby="activity-title">
-        <div class="card-head">
-          <h2 id="activity-title">Activity</h2>
-          <button class="text-button" id="clear-log" type="button">Clear view</button>
-        </div>
-        <p class="empty" id="log-empty">Events appear here as the agent works.</p>
-        <ul class="log-list" id="log-list" aria-live="polite"></ul>
-      </section>
+        <section class="card" id="job-apply-card" aria-labelledby="job-apply-title">
+          <div class="card-head">
+            <div>
+              <h2 id="job-apply-title">2. Open and check a job</h2>
+              <p class="field-note">Paste a job or application link. Webx opens it in a tab so you can inspect the source and continue on the employer's site.</p>
+            </div>
+          </div>
+          <label class="job-link-label" for="job-url-input">Job or application URL</label>
+          <input id="job-url-input" class="job-url-input" type="url" inputmode="url" autocomplete="url"
+            placeholder="https://company.com/careers/job..." />
+          <div class="action-row job-link-actions">
+            <button class="btn-primary" id="job-open-link-btn" type="button">Open job link</button>
+            <button class="btn-secondary" id="job-check-page-btn" type="button">Check current page</button>
+            <button class="text-button" id="job-clear-context-btn" type="button" hidden>Clear selected job</button>
+          </div>
+          <section id="job-inspection-card" class="job-inspection-card" hidden aria-live="polite" aria-labelledby="job-inspection-title">
+            <div class="job-inspection-head">
+              <h3 id="job-inspection-title">Job details found</h3>
+              <span class="tag" id="job-source-badge">Source not checked</span>
+            </div>
+            <p class="job-inspection-role" id="job-inspection-role"></p>
+            <p class="field-note" id="job-inspection-meta"></p>
+            <p class="field-note job-source-explainer" id="job-source-explainer"></p>
+          </section>
+          <p class="field-note" id="job-link-status" role="status" aria-live="polite">You can also check the page already open in this tab.</p>
+        </section>
 
-      <section class="cloud" aria-labelledby="cloud-title">
-        <div class="cloud-copy">
-          <h2 id="cloud-title">Run memory</h2>
-          <p id="cloud-status">Local only</p>
-        </div>
-        <button class="text-button" id="cloud-sync" type="button">Sync</button>
-      </section>
+        <section class="card" id="form-autopilot-card" aria-labelledby="form-autopilot-title">
+          <div class="card-head">
+            <h2 id="form-autopilot-title">3. Review and fill the application</h2>
+          </div>
+          <p class="field-note form-autopilot-intro">Open the employer's application form, then review what Webx found. Your answers are filled only after you approve them; submission is a separate step.</p>
+          <div class="action-row form-autopilot-entry-actions">
+            <button class="btn-primary form-start-button" id="fill-form-autopilot-btn" type="button">Review this page's application</button>
+            <button class="btn-secondary" id="open-demo" type="button">Open example form</button>
+          </div>
+          <p class="field-note">The example is a local demo. It does not send your details to a real employer.</p>
+          <section id="autopilot-mapping" class="autopilot-review" hidden aria-live="polite" aria-labelledby="autopilot-review-title">
+            <div class="autopilot-review-head">
+              <div>
+                <p class="field-note" id="autopilot-review-status">Looking for a form</p>
+                <h3 id="autopilot-review-title">Review this form</h3>
+              </div>
+              <button class="text-button" id="autopilot-takeover-btn" type="button">Show page</button>
+            </div>
+            <ol class="autopilot-progress" aria-label="Form filling steps">
+              <li data-form-step="review">Review answers</li>
+              <li data-form-step="fill">Fill the page</li>
+              <li data-form-step="submit">Submit and confirm</li>
+            </ol>
+            <p class="field-note" id="autopilot-review-context"></p>
+            <div id="autopilot-review-warnings"></div>
+            <div id="autopilot-review-fields" class="autopilot-review-fields"></div>
+            <div class="autopilot-review-actions" id="autopilot-review-actions"></div>
+          </section>
+        </section>
 
-      <footer class="footer">
-        <button class="text-button" id="open-demo" type="button">Open target form</button>
-        <span>Local-first · no telemetry</span>
-      </footer>
+        <section class="card profile-card" id="profile-card" aria-labelledby="profile-title">
+          <div class="card-head">
+            <div>
+              <h2 id="profile-title">Your saved profile</h2>
+              <p class="field-note" id="profile-summary">Add your details once; Webx keeps them in this browser.</p>
+            </div>
+            <button class="btn-secondary" id="profile-edit-btn" type="button">Add your details</button>
+            <span class="tag" id="vault-lock-badge">Profile</span>
+          </div>
+          <details id="profile-vault-details">
+            <summary>Edit saved information</summary>
+            <div class="action-row" style="margin:8px 0;">
+              <button class="btn-secondary" id="load-demo-profile-btn" type="button">Use sample profile</button>
+              <button class="btn-primary" id="save-profile-vault-btn" type="button">Save my profile</button>
+            </div>
+            <div class="vault-grid">
+              <label class="vault-field"><span>Full name</span><input id="pv-full_name" type="text" /></label>
+              <label class="vault-field"><span>First name</span><input id="pv-first_name" type="text" /></label>
+              <label class="vault-field"><span>Last name</span><input id="pv-last_name" type="text" /></label>
+              <label class="vault-field"><span>Email</span><input id="pv-email" type="email" /></label>
+              <label class="vault-field"><span>Phone</span><input id="pv-phone" type="tel" /></label>
+              <label class="vault-field"><span>Organization</span><input id="pv-organization" type="text" /></label>
+              <label class="vault-field"><span>Role</span><input id="pv-role" type="text" /></label>
+              <label class="vault-field"><span>Education / degree</span><input id="pv-education" type="text" /></label>
+              <label class="vault-field"><span>Work experience</span><textarea id="pv-experience" rows="2"></textarea></label>
+              <label class="vault-field"><span>Skills</span><textarea id="pv-skills" rows="2"></textarea></label>
+              <label class="vault-field"><span>Certifications</span><textarea id="pv-certifications" rows="2"></textarea></label>
+              <label class="vault-field"><span>City</span><input id="pv-city" type="text" /></label>
+              <label class="vault-field"><span>Postal / Pin code</span><input id="pv-postal_code" type="text" /></label>
+              <label class="vault-field"><span>Country</span><input id="pv-country" type="text" /></label>
+              <label class="vault-field"><span>Website</span><input id="pv-website" type="url" /></label>
+              <label class="vault-field"><span>GitHub</span><input id="pv-github" type="url" /></label>
+              <label class="vault-field"><span>LinkedIn</span><input id="pv-linkedin" type="url" /></label>
+              <label class="vault-field vault-field-full"><span>Projects</span><textarea id="pv-projects"
+                  rows="2"></textarea></label>
+              <label class="vault-field vault-field-full"><span>Highlights</span><textarea id="pv-highlights"
+                  rows="2"></textarea></label>
+              <label class="vault-field vault-field-full"><span>Bio / Notes</span><textarea id="pv-bio_notes"
+                  rows="2"></textarea></label>
+            </div>
+          </details>
+
+          <details id="vault-advanced-details" class="profile-advanced">
+            <summary>Privacy, personas, and demo settings</summary>
+            <p class="field-note">Optional: encrypt this profile with a passphrase or switch between saved personas.</p>
+            <p class="field-note">If you loaded the sample encrypted vault without setting a password, its passphrase is demo1234.</p>
+            <div class="action-row">
+              <input id="vault-passphrase-input" type="password" placeholder="Vault passphrase" aria-label="Vault passphrase" />
+              <button class="btn-secondary" id="vault-unlock-btn" type="button">Unlock vault</button>
+              <button class="btn-secondary" id="load-demo-vault-btn" type="button">Load encrypted demo</button>
+            </div>
+            <div class="action-row">
+              <label for="vault-persona-select" class="field-note">Profile type</label>
+              <select id="vault-persona-select" aria-label="Active Vault Persona" style="flex:1 1 150px;">
+                <option value="Student / Hackathon">Student / Hackathon</option>
+                <option value="Job Seeker">Job Seeker</option>
+                <option value="Shopping">Shopping</option>
+              </select>
+              <button class="text-button" id="firewall-inspect-btn" type="button">Choose fields for this site</button>
+            </div>
+            <div id="field-firewall-box" class="firewall-box" hidden>
+              <div class="field-note" style="margin-bottom:4px;">Uncheck any details you do not want Webx to use on this site.</div>
+              <div id="firewall-fields-list" class="firewall-list"></div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card" id="form-history-card" aria-labelledby="form-history-title">
+          <div class="card-head">
+            <div>
+              <h2 id="form-history-title">4. Application history <span class="tag" id="form-history-count">0</span></h2>
+              <p class="field-note">See what was filled, submitted, or confirmed. Personal field values are not stored in this history.</p>
+            </div>
+          </div>
+          <div id="data-ledger-list" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <div id="panel-skills" class="tab-panel" role="tabpanel" aria-labelledby="tab-skills" hidden>
+        <section class="card" id="skills-card" aria-labelledby="skills-title">
+          <div class="card-head">
+            <h2 id="skills-title">Skills (Teach-It-Once)</h2>
+            <div class="action-row" style="gap:6px;">
+              <button class="btn-secondary popout-pill-btn" id="skill-import-btn" type="button">Import skill</button>
+              <button class="btn-secondary" id="skill-record-btn" type="button">Record Skill</button>
+            </div>
+          </div>
+          <input id="skill-import-input" type="file" accept=".json" hidden />
+          <div id="skill-import-preview" class="skill-import-preview" hidden></div>
+          <div id="skill-record-controls" class="action-row" hidden>
+            <input id="skill-name-input" type="text" placeholder="Skill name (e.g. Quick Apply)" />
+            <button class="btn-primary" id="skill-stop-save-btn" type="button">Stop &amp; Save</button>
+          </div>
+          <ol id="skill-draft-steps" class="timeline" hidden></ol>
+          <div id="skills-saved-list"></div>
+          <p class="field-note" id="skill-replay-status" hidden></p>
+        </section>
+
+        <section class="card" id="skills-toggles-card" aria-labelledby="skills-toggles-title">
+          <div class="card-head">
+            <h2 id="skills-toggles-title">Quick Shields &amp; Explain</h2>
+            <span class="tag">Sec-GPC: 1 active</span>
+          </div>
+          <div class="action-row">
+            <button class="btn-secondary" id="skills-explain-toggle" type="button">Cursor Explain (Alt+Shift+E)</button>
+            <button class="btn-secondary" id="circle-search-btn" type="button">Circle to Search (Alt+Shift+S)</button>
+          </div>
+        </section>
+      </div>
     </main>
+
+    <footer class="command-dock glass voice-first-dock woof-status-footer">
+      <div class="woof-footer-row">
+        <button class="btn-primary btn--round mic-button mic-hero dock-blob-btn" id="mic-button" type="button"
+          aria-label="Start voice command" aria-pressed="false" title="Voice command (Alt+Shift+V)"
+          style="width:44px;height:44px;min-width:44px;min-height:44px;">
+          <canvas id="dock-voice-blob-canvas" width="54" height="54" aria-hidden="true"
+            style="position:absolute;inset:-5px;width:54px;height:54px;pointer-events:none;"></canvas>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="position:relative;z-index:1;">
+            <rect x="8.5" y="3.5" width="7" height="11" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7v3M8.8 20.7h6.4" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+        <div class="woof-footer" id="woof-attribution">Voice by Underdog Woof</div>
+        <div class="woof-eq" id="woof-equalizer" aria-hidden="true">
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
     <form class="settings-form" id="settings-form">
-      <header class="settings-head">
-        <div>
-          <p class="eyebrow">Configuration</p>
-          <h2 id="settings-title">Settings</h2>
-        </div>
-        <button class="icon-button" id="settings-close" type="button" aria-label="Close settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-          </svg>
-        </button>
+      <header class="card-head">
+        <h2 id="settings-title">Settings</h2>
+        <button class="btn-icon" id="settings-close" type="button" aria-label="Close settings">✕</button>
       </header>
-
       <div class="settings-body">
-        <section class="settings-section">
+        <section>
           <h3>Voice</h3>
-          <p class="field-note">ElevenLabs is optional. Without a key, Webx uses the browser's speech APIs. Text commands always work.</p>
-          <label class="field">
-            <span>ElevenLabs API key</span>
-            <input id="settings-key" type="password" autocomplete="off" spellcheck="false" placeholder="xi-…">
+          <span class="tag" id="engine-pill">ElevenLabs Studio (Auto-Fallback)</span>
+          <p class="field-note" id="voice-note">Uses ElevenLabs (eleven_flash_v2_5) when configured, with automatic
+            local Underdog Woof failover.</p>
+          <label class="field"><span>Voice Engine</span>
+            <select id="settings-tts-mode" style="min-height:44px;">
+              <option value="auto">Hybrid (ElevenLabs + Local Fallback)</option>
+              <option value="local_only">Local Only (Underdog Woof)</option>
+            </select>
           </label>
-          <div class="field-row">
-            <label class="field">
-              <span>Voice ID</span>
-              <input id="settings-voice" type="text" autocomplete="off" spellcheck="false" placeholder="21m00Tcm4TlvDq8ikWAM">
-            </label>
-            <label class="field">
-              <span>TTS model</span>
-              <input id="settings-tts-model" type="text" autocomplete="off" spellcheck="false" placeholder="eleven_turbo_v2_5">
-            </label>
-          </div>
-          <label class="field">
-            <span>STT model</span>
-            <input id="settings-stt-model" type="text" autocomplete="off" spellcheck="false" placeholder="scribe_v1">
+          <label class="field"><span>Narration Language</span>
+            <select id="settings-tts-lang" style="min-height:44px;">
+              <option value="en">English (en)</option>
+              <option value="hi">Hindi (hi)</option>
+              <option value="ta">Tamil (ta)</option>
+              <option value="kn">Kannada (kn)</option>
+            </select>
           </label>
-          <label class="check-row">
-            <input id="settings-speak" type="checkbox">
-            <span>Speak mission confirmations aloud</span>
+          <label class="field"><span>Voice Speed</span>
+            <select id="settings-tts-speed" style="min-height:44px;">
+              <option value="1.0">1.0x (Normal)</option>
+              <option value="1.08">1.08x (Snappy)</option>
+              <option value="1.1">1.1x (Fast)</option>
+              <option value="1.14" selected>1.14x (Crisp)</option>
+              <option value="1.2">1.2x (Rapid)</option>
+            </select>
           </label>
+          <label class="field"><span>ElevenLabs API key</span><input id="settings-key" type="password"
+              autocomplete="off" placeholder="xi-…"></label>
+          <label class="field"><span>Voice ID</span><input id="settings-voice" type="text" autocomplete="off"
+              placeholder="Juno"></label>
+          <label class="field"><span>TTS model</span><input id="settings-tts-model" type="text" autocomplete="off"
+              placeholder="eleven_turbo_v2_5"></label>
+          <label class="field"><span>STT model</span><input id="settings-stt-model" type="text" autocomplete="off"
+              placeholder="scribe_v1"></label>
+          <label class="check-row"><input id="settings-speak" type="checkbox" checked><span>Speak mission confirmations
+              aloud</span></label>
         </section>
-
-        <section class="settings-section">
+        <section>
           <h3>Orchestration</h3>
-          <label class="field">
-            <span>Target form URL</span>
-            <input id="settings-target" type="url" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/forms/…">
-          </label>
-          <label class="check-row">
-            <input id="settings-auto-consent" type="checkbox">
-            <span>Reject consent banners automatically</span>
-          </label>
-          <p class="field-note">Switch to a matching Google Forms tab and Webx injects the last captured price automatically.</p>
+          <label class="field"><span>Target form URL</span><input id="settings-target" type="url" autocomplete="off"
+              placeholder="https://docs.google.com/forms/…"></label>
+          <label class="check-row"><input id="settings-auto-consent" type="checkbox"><span>Reject consent banners
+              automatically</span></label>
+          <label class="check-row"><input id="settings-ambient-hud" type="checkbox" checked><span>Show Ambient On-Page
+              HUD</span></label>
         </section>
-
-        <section class="settings-section">
+        <section>
           <h3>Run memory (AWS)</h3>
-          <p class="field-note">Optional API Gateway endpoint for verified run summaries. Failures never block a mission.</p>
-          <label class="field">
-            <span>API Gateway endpoint</span>
-            <input id="settings-cloud" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/prod/runs">
-          </label>
-          <label class="field">
-            <span>Bearer token</span>
-            <input id="settings-token" type="password" autocomplete="off" spellcheck="false" placeholder="Optional shared secret">
-          </label>
-          <label class="check-row">
-            <input id="settings-sync" type="checkbox">
-            <span>Sync verified run summaries</span>
-          </label>
+          <label class="field"><span>API Gateway endpoint</span><input id="settings-cloud" type="url" autocomplete="off"
+              placeholder="https://…/prod/runs"></label>
+          <label class="field"><span>Bearer token</span><input id="settings-token" type="password" autocomplete="off"
+              placeholder="Optional"></label>
+          <label class="check-row"><input id="settings-sync" type="checkbox"><span>Sync verified run
+              summaries</span></label>
+        </section>
+        <section>
+          <h3>Guardian Mode &amp; Safety</h3>
+          <label class="check-row"><input id="guardian-enabled-toggle" type="checkbox"><span>Enable Guardian Mode (Calm
+              Voice + Trap Shield + Family PIN)</span></label>
+          <div class="action-row" style="gap:6px;margin-top:6px;">
+            <input id="guardian-pin-set" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"
+              style="flex:1 1 100px;min-height:44px;" />
+            <button class="btn-secondary" id="guardian-save-btn" type="button">Save PIN</button>
+          </div>
+        </section>
+        <section>
+          <h3>Community Trap Rulesets</h3>
+          <p class="field-note" id="community-trap-count">0 active community rules</p>
+          <input id="community-trap-file" type="file" accept=".json" style="max-width:100%;" />
         </section>
       </div>
-
       <footer class="settings-actions">
         <button class="text-button danger" id="settings-clear" type="button">Clear keys</button>
-        <div class="settings-buttons">
-          <button class="button-secondary" id="settings-cancel" type="button">Cancel</button>
-          <button class="button-primary" type="submit">Save settings</button>
+        <div>
+          <button class="btn-secondary" id="settings-cancel" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save settings</button>
         </div>
       </footer>
     </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="../providers.js"></script>
+  <script src="../policy.js"></script>
+  <script src="../receipt.js"></script>
+  <script src="../vault.js"></script>
+  <script src="../skills_recorder.js"></script>
+  <script src="../canvas_renderer.js"></script>
+  <script src="../mindmap_renderer.js"></script>
+  <script src="../voice_bargein.js"></script>
+  <script src="../voice_blob.js"></script>
+  <script src="../explainer_stage.js"></script>
   <script src="sidepanel.js"></script>
 </body>
+
 </html>

@@ -53,7 +53,7 @@ next action, or after a reload.
 The default target is the provided Google Form:
 
 ```text
-https://docs.google.com/forms/d/e/1FAIpQLSc9BSPi3ZV4spfwYqeCKf9SGB5ievSGG8xrU7oYlAMoIdXDDA/viewform
+https://docs.google.com/forms/d/e/1FAIpQLSc4DxOKb7AUBpN01aqSON1BdUWjx1Pxo682dH59GVoWgcXj6Q/viewform
 ```
 
 1. Open a product page with a visible price, for example
@@ -116,6 +116,40 @@ The deterministic local flow is still available for offline demos:
 Quick-action chips use the same command parser. The command bar is the fallback
 for environments where microphone capture or speech recognition is unavailable.
 The **Open target form** button in the footer opens the configured target directly.
+
+### Form Autopilot review flow
+
+Add your information once under **Your saved profile** in the Vault tab. On each
+site, open its form and choose **Find form on this page**.
+
+Form Autopilot works on the form already open in the active tab. Enter a task such
+as “Register me for this hackathon using my details stored in Webx” in the command
+bar, or open the **Vault** tab and choose **Find form on this page**. Webx uses the unlocked
+local profile plus explicit values in your instruction, then shows an editable
+field-by-field review before it writes anything to the page. Unmatched required
+fields stay blank for you to fill; dropdown choices, radio options, checkboxes, and
+date fields can be reviewed in the panel. Passwords, payment details, OTPs, file
+uploads, CAPTCHA, and sign-in steps are left for you to handle in the browser.
+
+After filling, Webx shows the entered values again. It submits only after you click
+the button named for the website action. Webx reports success only when it sees a
+page confirmation. **Forms filled** records the site, field names, and submission
+status locally; it never stores entered values. The review is held in service-worker
+memory for up to ten minutes. **Show page** keeps you in control of the page.
+
+To rehearse without sending a real registration, start the local demo server and
+open <http://127.0.0.1:4173/form/autopilot.html>. Load the encrypted demo vault,
+then ask Webx to register for the hackathon. Check the suggested name, email,
+college, and country; enter a course and date; choose a workshop slot; and select
+the synthetic terms checkbox. **Fill reviewed fields** must leave the form visible.
+Only the separate submit action reveals the local confirmation. The fixture does
+not send data to a server.
+
+This version does not search for or navigate to websites. Open the intended form
+first. Task parsing is local and deterministic: explicit choices, ISO dates, named
+dates with a year, passenger counts, sizes, budgets, and from/to locations can be
+mapped when the page exposes matching controls. Ambiguous values remain for your
+review, and newly revealed fields return to review before the next action.
 
 ## Settings
 

@@ -1,0 +1,246 @@
+"""Unit tests for the Jarvis Natural-Language Voice Action Router."""
+
+from webx.memory_store import LocalMemoryStore
+from webx.voice_router import generate_jarvis_briefing, generate_spoken_page_brief, route_voice_utterance
+
+
+def test_youtube_play_latest():
+    res = route_voice_utterance("open youtube play pewdiepie latest video")
+    assert res["ok"] is True
+    assert res["action"] == "youtube_play"
+    assert res["params"]["latest"] is True
+    assert "pewdiepie" in res["params"]["query"].lower()
+    assert res["spoken_reply"]
+
+
+def test_explain_page_with_duration():
+    res = route_voice_utterance("explain this in 3 mins", active_url="https://example.com/article")
+    assert res["ok"] is True
+    assert res["action"] == "explain_page"
+    assert res["params"]["duration_mins"] == 3
+
+
+def test_organize_tabs():
+    res = route_voice_utterance("organize my tabs", open_tab_count=9)
+    assert res["ok"] is True
+    assert res["action"] == "organize_tabs"
+    assert "9" in res["spoken_reply"]
+
+
+def test_disarm_traps():
+    res = route_voice_utterance("disarm traps")
+    assert res["ok"] is True
+    assert res["action"] == "page_action"
+    assert res["params"]["command"] == "disarm_traps"
+
+
+def test_video_jump_semantic():
+    res = route_voice_utterance("jump to where they explain time complexity")
+    assert res["ok"] is True
+    assert res["action"] == "video_control"
+    assert res["params"]["command"] == "jump"
+    assert "time complexity" in res["params"]["query"].lower()
+
+
+def test_open_site_and_google():
+    gh = route_voice_utterance("open github")
+    assert gh["action"] == "open_site"
+    assert gh["params"]["url"] == "https://github.com"
+
+    gg = route_voice_utterance("google best laptops under 60k")
+    assert gg["action"] == "open_site"
+    assert "google.com/search" in gg["params"]["url"]
+    assert "best laptops under 60k" in gg["params"]["search_query"].lower()
+
+
+def test_visual_explain_topic():
+    res = route_voice_utterance("explain black holes visually")
+    assert res["ok"] is True
+    assert res["action"] == "visual_explain"
+    assert "black holes" in res["params"]["topic"].lower()
+
+
+def test_generate_spoken_page_brief_fallback():
+    res = generate_spoken_page_brief(
+        page_text="Neural networks learn representations through gradient descent. "
+        "Backpropagation computes gradients layer by layer efficiently. "
+        "Activation functions introduce non-linearity.",
+        title="Neural Networks Intro",
+        duration_mins=3,
+    )
+    assert res["ok"] is True
+    assert res["spoken_text"]
+    assert len(res["turns"]) >= 2
+
+
+def test_wake_phrases_route_to_jarvis_briefing():
+    for phrase in ("hey jarvis", "what did i miss", "hey webx", "status report"):
+        res = route_voice_utterance(phrase)
+        assert res["ok"] is True
+        assert res["action"] == "jarvis_briefing"
+
+
+def test_jarvis_briefing_grounded_and_redacts_pii(tmp_path):
+    store = LocalMemoryStore(db_path=tmp_path / "mem.db")
+    store.record(
+        title="Sony WH-1000XM5 Comparison",
+        url="https://example.com/sony",
+        domain="example.com",
+        kind="shopping",
+        summary="Compared headphones; password: supersecret123",
+        shared_fields=["email", "password", "cvv"],
+    )
+    res = generate_jarvis_briefing(
+        {
+            "active_title": "Black hole - Wikipedia",
+            "active_url": "https://en.wikipedia.org/wiki/Black_hole",
+            "open_tab_count": 9,
+            "duplicate_tab_count": 2,
+            "recent_traps_blocked": 3,
+        },
+        memory_store=store,
+    )
+    assert res["ok"] is True
+    assert res["spoken_reply"].startswith(("Welcome back, sir.", "Hey sir"))
+    assert "supersecret123" not in res["spoken_reply"]
+    assert res["suggested_action"] == "organize_tabs"
+    assert len(res["highlights"]) == 1
+    assert "supersecret123" not in res["highlights"][0]["summary"]
+
+
+def test_followup_yes_resolves_with_history():
+    history = [
+        {"role": "user", "text": "what did i miss"},
+        {
+            "role": "assistant",
+            "text": "Welcome back, sir. You have 9 tabs open. Want me to organize your tabs?",
+            "action": "jarvis_briefing",
+            "suggested_action": "organize_tabs",
+        },
+    ]
+    res = route_voice_utterance("yes do that", open_tab_count=9, history=history)
+    assert res["ok"] is True
+    assert res["action"] == "organize_tabs"
+
+
+def test_spoken_brief_strips_wikipedia_chrome_and_ends_cleanly():
+    dirty_wiki = (
+        "Jump to content\nMain menu\nSearch\nDonate\nCreate account\nLog in\nContents hide\n"
+        "From Wikipedia, the free encyclopedia\n"
+        "A black hole is a region of spacetime where gravity is so strong that nothing can escape from it. "
+        "The theory of general relativity predicts that a sufficiently compact mass can deform spacetime to form a black hole. "
+        "The boundary of no escape is called the event horizon. "
+        "In many ways, a black hole acts like an ideal black body, as it reflects no light."
+    )
+    res = generate_spoken_page_brief(
+        page_text=dirty_wiki,
+        title="Black hole - Wikipedia",
+        url="https://en.wikipedia.org/wiki/Black_hole",
+        duration_mins=3,
+    )
+    assert res["ok"] is True
+    spoken = res["spoken_text"]
+    assert "Jump to content" not in spoken
+    assert "Main menu" not in spoken
+    assert "Create account" not in spoken
+    assert spoken.endswith((".", "!", "?"))
+    assert "black hole" in spoken.lower()
+
+
+def test_resolve_default_ollama_model_tags_and_env_override(monkeypatch):
+    from webx import voice_router
+    from webx.providers.tts_woof import format_for_speech, strip_think_blocks
+
+    voice_router._detect_installed_ollama_model.cache_clear()
+    monkeypatch.delenv("WEBX_OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("WEBX_EXPLAIN_MODEL", raising=False)
+
+    class _Resp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    monkeypatch.setattr(
+        voice_router.httpx,
+        "get",
+        lambda url, timeout=1.5: _Resp(200, {"models": [{"name": "bonsai-2:4b"}, {"name": "gemma3:4b"}]}),
+    )
+    assert voice_router.resolve_default_ollama_model("http://127.0.0.1:11434") == "bonsai-2:4b"
+
+    voice_router._detect_installed_ollama_model.cache_clear()
+    monkeypatch.setattr(
+        voice_router.httpx,
+        "get",
+        lambda url, timeout=1.5: _Resp(200, {"models": [{"name": "gemma3:4b"}]}),
+    )
+    assert voice_router.resolve_default_ollama_model("http://127.0.0.1:11434") == "gemma3:4b"
+
+    monkeypatch.setenv("WEBX_OLLAMA_MODEL", "custom-model:latest")
+    assert voice_router.resolve_default_ollama_model("http://127.0.0.1:11434") == "custom-model:latest"
+
+    assert strip_think_blocks("<think>internal</think> Hello world") == "Hello world"
+    assert format_for_speech("<think>secret</think> Pay $10") == "Pay 10 dollars"
+
+
+def test_ollama_payloads_have_think_false_num_ctx_and_strip_think(monkeypatch):
+    from webx import voice_router
+
+    captured = []
+
+    class _PostResp:
+        status_code = 200
+
+        def __init__(self, txt):
+            self._txt = txt
+
+        def json(self):
+            return {"response": self._txt}
+
+    def fake_post(url, json=None, timeout=5.0):
+        captured.append((url, json))
+        if "Rewrite this" in (json or {}).get("prompt", ""):
+            return _PostResp("<think>reasoning</think> Welcome back, sir. Tabs are ready.")
+        if "Summarize this article" in (json or {}).get("prompt", ""):
+            return _PostResp('<think>reasoning</think>{"summary": "<think>x</think> Clean brief."}')
+        return _PostResp('<think>reasoning</think>{"action": "chat_reply", "params": {}, "spoken_reply": "<think>hmm</think> Ready to help."}')
+
+    monkeypatch.setenv("WEBX_OLLAMA_MODEL", "bonsai-2:4b")
+    monkeypatch.setattr(voice_router.httpx, "post", fake_post)
+
+    r1 = route_voice_utterance("can you tell me a quick joke?")
+    assert r1["spoken_reply"] == "Ready to help."
+    r2 = generate_spoken_page_brief("A black hole is a region of spacetime where gravity is very strong and nothing escapes.", title="Black hole")
+    assert r2["spoken_text"] == "Clean brief."
+    r3 = generate_jarvis_briefing({"open_tab_count": 3, "active_title": "Docs"})
+    assert r3["spoken_reply"].startswith("Welcome back, sir.")
+    assert "<think>" not in r3["spoken_reply"]
+
+    assert len(captured) == 3
+    for _url, payload in captured:
+        assert payload["model"] == "bonsai-2:4b"
+        assert payload["think"] is False
+        assert "think" not in payload["options"]
+        assert payload["options"]["num_ctx"] == 4096
+        assert payload["keep_alive"] == "15m"
+
+
+def test_unload_other_ollama_models(monkeypatch):
+    from webx import voice_router
+
+    posts = []
+
+    class _PsResp:
+        status_code = 200
+
+        def json(self):
+            return {"models": [{"name": "bonsai-2:4b"}, {"name": "gemma3:4b"}]}
+
+    monkeypatch.setattr(voice_router.httpx, "get", lambda url, timeout=3.0: _PsResp())
+    monkeypatch.setattr(voice_router.httpx, "post", lambda url, json=None, timeout=5.0: posts.append((url, json)))
+
+    unloaded = voice_router.unload_other_ollama_models("bonsai-2:4b", "http://127.0.0.1:11434")
+    assert unloaded == ["gemma3:4b"]
+    assert posts == [("http://127.0.0.1:11434/api/generate", {"model": "gemma3:4b", "keep_alive": 0})]

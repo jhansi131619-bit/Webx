@@ -113,6 +113,9 @@ def create_app(settings: Settings, demo: DemoServer) -> FastAPI:
     app.state.webx = state
     app.mount("/artifacts", StaticFiles(directory=str(artifacts)), name="artifacts")
     app.mount("/static", StaticFiles(directory=str(DASHBOARD_DIR)), name="static")
+    shared_dir = PROJECT_ROOT / "webx-extension" / "shared"
+    if shared_dir.exists():
+        app.mount("/shared", StaticFiles(directory=str(shared_dir)), name="shared")
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -170,6 +173,21 @@ def create_app(settings: Settings, demo: DemoServer) -> FastAPI:
             "max_task_length": 1400,
             "default_task": DEFAULT_TASK,
         }
+
+    @app.get("/api/cloud/runs")
+    def cloud_runs(limit: int = 10) -> dict[str, Any]:
+        from .cloud import CloudMemory
+
+        return CloudMemory(settings).list_runs(limit=limit)
+
+    @app.get("/api/receipt-audio")
+    def receipt_audio():
+        voice_dir = Path(settings.artifacts_dir) / "latest" / "voice"
+        if voice_dir.exists():
+            clips = sorted(voice_dir.glob("receipt-*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if clips:
+                return FileResponse(clips[0], media_type="audio/mpeg")
+        return JSONResponse({"ok": False, "reason": "No cached receipt audio"}, status_code=404)
 
     return app
 

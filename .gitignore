@@ -10,6 +10,7 @@ __pycache__/
 
 # Generated at runtime
 artifacts/
+.webx_cache/
 assets/voice/*.mp3
 assets/voice/*.wav
 assets/voice/*.m4a
@@ -21,4 +22,8 @@ webx-extension/_metadata/
 # Local recordings / editor debris
 *.webm
 *.mp4
+*.wav
+*.db
+*.sqlite
+*.sqlite3
 .DS_Store
